@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { RouterContextProvider } from "react-router";
 import { createHonoServer } from "react-router-hono-server/bun";
 import { AgentRegistry } from "@/server/agent-registry";
@@ -5,6 +7,17 @@ import { createApiApp, pageAuth } from "@/server/app";
 import { setInternalFetch } from "@/lib/api";
 import { closeAllTerminals } from "@/server/routes/terminal";
 import { guardRequests } from "@/server/security";
+
+// The server bundle must be started from the package directory: the Hono
+// adapter serves `build/client` and `public/` relative to the process cwd.
+// Find our own package root (src/ in dev, build/server/ in production) so the
+// server works no matter where `bun build/server/index.js` was launched.
+const packageDir = [
+  import.meta.dir,
+  resolve(import.meta.dir, ".."),
+  resolve(import.meta.dir, "../.."),
+].find((dir) => existsSync(join(dir, "package.json")));
+if (packageDir && resolve(process.cwd()) !== packageDir) process.chdir(packageDir);
 
 const registry = new AgentRegistry();
 
