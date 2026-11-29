@@ -6,7 +6,7 @@ import { AgentRegistry } from "@/server/agent-registry";
 import { createApiApp, pageAuth } from "@/server/app";
 import { setInternalFetch } from "@/lib/api";
 import { closeAllTerminals } from "@/server/routes/terminal";
-import { guardRequests } from "@/server/security";
+import { guardRequests, rewritePublicUrl } from "@/server/security";
 
 // The server bundle must be started from the package directory: the Hono
 // adapter serves `build/client` and `public/` relative to the process cwd.
@@ -28,7 +28,10 @@ export default await createHonoServer({
   // the server-side idle window must comfortably exceed the 30s heartbeat.
   customBunServer: { idleTimeout: 255 },
   async beforeAll(app) {
-    // Host/Origin checks run before static assets so nothing bypasses them.
+    // Host/Origin checks run before static assets so nothing bypasses them; the public
+    // URL rewrite must come first so those checks (and React Router's CSRF check) see
+    // the browser's origin (forwarded scheme) rather than the plain socket.
+    app.use("*", rewritePublicUrl(app));
     app.use("*", guardRequests);
     app.get("/healthz", (c) =>
       c.json({ ok: true, version: __PI_WEB_VERSION__, sessions: registry.size() }),
