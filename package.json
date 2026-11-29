@@ -188,6 +188,9 @@
 		]
 	},
 	"packageManager": "bun@>=1.4.4",
+	"trustedDependencies": [
+		"node-pty"
+	],
 	"patchedDependencies": {
 		"puppeteer-core@25.18.1": "patches/puppeteer-core@25.18.1.patch"
 	}

@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "types": [],
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+    "rootDirs": [".", "./.react-router/types"]
+  },
+  "include": [
+    "../../node_modules/vite/client.d.ts",
+    "src/app/**/*",
+    "src/components/**/*",
+    "src/lib/**/*",
+    "src/routes/**/*",
+    "src/shared/**/*",
+    ".react-router/types/**/*"
+  ],
+  "exclude": ["node_modules", "build", "src/server", "src/shared/**/*.server.ts"]
+}

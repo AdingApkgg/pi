@@ -1,0 +1,28 @@
+{
+  "extends": "../tsconfig.workspace.json",
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ES2024", "DOM.AsyncIterable"],
+    "types": ["bun", "assets"],
+    "typeRoots": ["../../types", "../../node_modules/@types"],
+    "jsx": "react-jsx",
+    "moduleResolution": "Bundler",
+    "module": "ESNext",
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": [
+    "src/server/**/*",
+    "src/shared/**/*",
+    "bin/**/*",
+    "vite.config.ts",
+    "react-router.config.ts"
+  ],
+  "exclude": ["node_modules", "build"]
+}

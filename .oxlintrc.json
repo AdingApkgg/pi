@@ -53,6 +53,7 @@
 		"packages/stats/test/**",
 		"packages/snapcompact/research/**",
 		"packages/coding-agent/src/export/html/**",
+		"packages/pi-web/**",
 		"**/*.js",
 		"**/*.mjs",
 		"**/*.cjs",
