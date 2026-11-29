@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { loaderFetch } from "@/lib/api";
+import { loaderFetch, serverFetch } from "@/lib/api";
 import type { AuthStatus } from "@/shared/types";
 
 export const meta: MetaFunction = () => [{ title: "Sign in · pi-web" }];
@@ -21,16 +21,13 @@ export async function loader({ request }: LoaderFunctionArgs) {
   const url = new URL(request.url);
   const next = url.searchParams.get("next");
   const target = next?.startsWith("/") && !next.startsWith("//") ? next : "/";
-  // Relative URLs don't work in Bun's server-side fetch; go through the request origin.
   const status = await loaderFetch<AuthStatus>(request, "/api/auth").catch(() => ({
     configured: false,
     source: null,
   }));
   if (status.configured) {
-    const me = await fetch(new URL("/api/server", url.origin), {
-      headers: { cookie: request.headers.get("cookie") ?? "" },
-    });
-    if (me.ok) throw redirect(target);
+    const me = await serverFetch(request, "/api/server").catch(() => null);
+    if (me?.ok) throw redirect(target);
   }
   return { setup: !status.configured, target };
 }
@@ -40,14 +37,11 @@ export async function action({ request }: ActionFunctionArgs) {
   const password = String(form.get("password") ?? "");
   const setup = form.get("setup") === "1";
   const target = String(form.get("next") ?? "/");
-  const response = await fetch(
-    new URL(setup ? "/api/auth/setup" : "/api/auth/login", request.url),
-    {
-      method: "POST",
-      headers: { "content-type": "application/json", cookie: request.headers.get("cookie") ?? "" },
-      body: JSON.stringify({ password }),
-    },
-  );
+  const response = await serverFetch(request, setup ? "/api/auth/setup" : "/api/auth/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
   if (response.ok) {
     const cookie = response.headers.get("set-cookie");
     return redirect(target, { headers: cookie ? { "set-cookie": cookie } : {} });

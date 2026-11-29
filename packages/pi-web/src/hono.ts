@@ -2,6 +2,7 @@ import { RouterContextProvider } from "react-router";
 import { createHonoServer } from "react-router-hono-server/bun";
 import { AgentRegistry } from "@/server/agent-registry";
 import { createApiApp, pageAuth } from "@/server/app";
+import { setInternalFetch } from "@/lib/api";
 import { closeAllTerminals } from "@/server/routes/terminal";
 import { guardRequests } from "@/server/security";
 
@@ -21,6 +22,7 @@ export default await createHonoServer({
     );
   },
   configure(app) {
+    setInternalFetch((request) => app.request(request));
     app.route(
       "/api",
       createApiApp({ registry, version: __PI_WEB_VERSION__, ompVersion: __OMP_VERSION__ }),
