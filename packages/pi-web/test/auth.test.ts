@@ -40,5 +40,15 @@ describe("unauthorized responses", () => {
     const api = unauthorized(new Context(new Request("http://localhost:8192/api/sessions")));
     expect(api.status).toBe(401);
     expect(api.headers.get("www-authenticate")).toContain('Basic realm="Pi Web"');
+    // Browser fetches must not be challenged (Chromium would wait on an auth prompt forever).
+    const browser = unauthorized(
+      new Context(
+        new Request("http://localhost:8192/api/sessions", {
+          headers: { "sec-fetch-mode": "same-origin", "sec-fetch-site": "same-origin" },
+        }),
+      ),
+    );
+    expect(browser.status).toBe(401);
+    expect(browser.headers.get("www-authenticate")).toBeNull();
   });
 });

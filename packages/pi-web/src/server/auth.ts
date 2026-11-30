@@ -264,7 +264,12 @@ export function unauthorized(c: Context): Response {
     const next = encodeURIComponent(url.pathname + url.search);
     return c.redirect(`/login?next=${next}`, 302);
   }
-  c.header("WWW-Authenticate", `Basic realm="${REALM}", charset="UTF-8"`);
+  // Browsers cannot answer a Basic challenge from fetch(): Chromium parks the request on an
+  // auth prompt that the SPA never shows, so every 401 would hang the app. Script clients
+  // (no Sec-Fetch-* headers) still get the challenge.
+  if (c.req.header("sec-fetch-mode") === undefined) {
+    c.header("WWW-Authenticate", `Basic realm="${REALM}", charset="UTF-8"`);
+  }
   c.header("Cache-Control", "no-store");
   return c.json<ApiError>({ error: "Unauthorized" }, 401);
 }

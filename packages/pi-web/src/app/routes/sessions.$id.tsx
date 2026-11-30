@@ -27,26 +27,22 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useAgentStream } from "@/hooks/use-agent-stream";
-import { api, loaderFetch } from "@/lib/api";
+import { ApiRequestError, api } from "@/lib/api";
 import { branchApi } from "@/lib/api-branch";
 import { useBranchStore } from "@/lib/branch-store";
 import { getLocale, t, useLocale } from "@/lib/i18n";
 import { useLists } from "@/lib/lists-store";
 import { useSessionStore } from "@/lib/session-store";
 import { useUnreadStore } from "@/lib/unread-store";
-import type { AgentMessage, ModelOption, SessionDetail, SubagentInfo } from "@/shared/types";
+import type { AgentMessage, ModelOption, SubagentInfo } from "@/shared/types";
 
-export async function loader({ request, params }: { request: Request; params: { id: string } }) {
+export async function clientLoader({ params }: { params: { id: string } }) {
   const id = decodeURIComponent(params.id);
   try {
-    const detail = await loaderFetch<SessionDetail>(
-      request,
-      `/api/sessions/${encodeURIComponent(id)}?tail=200`,
-    );
+    const detail = await api.sessions.get(id);
     return { id, detail };
   } catch (error) {
-    const status =
-      error instanceof Error && "status" in error ? (error as { status: number }).status : 500;
+    const status = error instanceof ApiRequestError ? error.status : 500;
     throw new Response(
       status === 404
         ? t("session.session.notFound", undefined, getLocale())
@@ -58,7 +54,7 @@ export async function loader({ request, params }: { request: Request; params: { 
 
 export default function Component() {
   useGlobalShortcuts();
-  const { id, detail } = useLoaderData<typeof loader>();
+  const { id, detail } = useLoaderData<typeof clientLoader>();
   const navigate = useNavigate();
   const [locale] = useLocale();
   const session = detail.session;

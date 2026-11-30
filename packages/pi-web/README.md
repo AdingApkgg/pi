@@ -2,7 +2,7 @@
 
 Web UI for [omp](https://github.com/can1357/oh-my-pi) (Oh My Pi) agent sessions, running in the browser against the local omp install. Same agent directory, same sessions, same credentials as the TUI — plus terminals, a file browser and git status next to the chat.
 
-Rewritten from scratch on top of the omp SDK (`createAgentSession`), with **Bun + Hono + React Router 8 (SSR)** on the server, **shadcn/ui + Tailwind 4 + zustand** in the browser, and **Biome** for lint/format.
+Rewritten from scratch on top of the omp SDK (`createAgentSession`), with **Bun + Hono** serving both the API and a **React Router 8 SPA** (no SSR — the app sits behind a password and Cloudflare Access, so server rendering would only add complexity), **shadcn/ui + Tailwind 4 + zustand** in the browser, and **Biome** for lint/format.
 
 ## Quick start
 

@@ -55,22 +55,10 @@ export function detectLocale(
   return DEFAULT_LOCALE;
 }
 
-// Starts at the default locale so the first client render matches the server-rendered HTML;
-// `initLocale()` (called from a layout effect in the root) switches to the visitor's language
-// before the first paint, so nothing flashes and hydration never mismatches.
-let current: Locale = DEFAULT_LOCALE;
+// The app is client-rendered, so the first render can already use the visitor's
+// language: the stored choice, else the browser language.
+let current: Locale = readStoredLocale() ?? detectLocale();
 const listeners = new Set<() => void>();
-
-/** Applies the stored / browser-detected locale on the client. Returns the effective locale. */
-export function initLocale(): Locale {
-  const locale = readStoredLocale() ?? detectLocale();
-  if (typeof document !== "undefined") {
-    // Bun's `document` type lacks documentElement; the DOM tsconfig has it.
-    (document as unknown as { documentElement: { lang: string } }).documentElement.lang = locale;
-  }
-  if (locale !== current) setLocale(locale);
-  return locale;
-}
 
 export function getLocale(): Locale {
   return current;

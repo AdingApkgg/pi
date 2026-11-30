@@ -36,6 +36,8 @@ export class ApiRequestError extends Error {
     public status: number,
     message: string,
     public code?: string,
+    /** Seconds from the `Retry-After` header, when the server sent one. */
+    public retryAfter?: number,
   ) {
     super(message);
     this.name = "ApiRequestError";
@@ -56,7 +58,25 @@ export async function request<T>(input: string, init: RequestInit = {}): Promise
     } catch {
       // non-JSON error body
     }
-    throw new ApiRequestError(response.status, body.error ?? response.statusText, body.code);
+    // An expired or missing session: send the browser back to the login page
+    // (once), preserving the deep link. The auth endpoints themselves must
+    // surface the 401 so the login form can show it.
+    if (
+      response.status === 401 &&
+      typeof window !== "undefined" &&
+      !input.startsWith("/api/auth") &&
+      window.location.pathname !== "/login"
+    ) {
+      const next = window.location.pathname + window.location.search;
+      window.location.assign(`/login?next=${encodeURIComponent(next)}`);
+    }
+    const retryAfter = Number(response.headers.get("retry-after"));
+    throw new ApiRequestError(
+      response.status,
+      body.error ?? response.statusText,
+      body.code,
+      Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : undefined,
+    );
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
@@ -398,54 +418,3 @@ export async function cancelOAuthLogin(provider: string, flowId?: string): Promi
 }
 
 export type { FileEntry, ModelInfo, StreamEvent, TerminalEvent };
-
-/**
- * Fetch an API path from a React Router server loader, forwarding the caller's
- * cookie so authenticated pages render for the user that requested them.
- */
-type InternalFetch = (request: Request) => Promise<Response>;
-let internalFetch: InternalFetch | undefined;
-
-/**
- * Lets the Hono entry point hand its own `app.request` to server-side loaders,
- * so they never round-trip through the public hostname (which behind a proxy
- * or Cloudflare Access would be redirected or blocked).
- */
-export function setInternalFetch(fetcher: InternalFetch): void {
-  internalFetch = fetcher;
-}
-
-/**
- * Server-side request to our own API. Goes through the in-process Hono app when
- * available (never via the public hostname, which behind a proxy or Cloudflare
- * Access would be redirected or blocked), otherwise falls back to the request
- * origin. Forwards Host, cookies and the forwarded scheme; merges `init`.
- */
-export async function serverFetch(
-  request: Request,
-  path: string,
-  init: RequestInit = {},
-): Promise<Response> {
-  const headers = new Headers(init.headers);
-  if (!headers.has("accept")) headers.set("accept", "application/json");
-  const host = request.headers.get("host");
-  if (host) headers.set("host", host);
-  const cookie = request.headers.get("cookie");
-  if (cookie && !headers.has("cookie")) headers.set("cookie", cookie);
-  const proto = request.headers.get("x-forwarded-proto");
-  if (proto) headers.set("x-forwarded-proto", proto);
-  if (internalFetch) {
-    // The authority is only a placeholder; Host checks read the forwarded header.
-    return internalFetch(
-      new Request(new URL(path, "http://pi-web.internal"), { ...init, headers }),
-    );
-  }
-  return fetch(new URL(path, request.url), { ...init, headers, redirect: "manual" });
-}
-
-export async function loaderFetch<T>(request: Request, path: string): Promise<T> {
-  const response = await serverFetch(request, path);
-  if (!response.ok)
-    throw new ApiRequestError(response.status, `Request failed: ${response.status}`);
-  return (await response.json()) as T;
-}

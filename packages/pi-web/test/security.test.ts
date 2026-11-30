@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { Context } from "hono";
-import { hostAllowed, publicRequestUrl, requestOriginAllowed } from "@/server/security";
+import { hostAllowed, requestOriginAllowed } from "@/server/security";
 
 function ctx(path: string, headers: Record<string, string>): Context {
   return new Context(new Request(`http://127.0.0.1:8192${path}`, { headers }));
@@ -47,24 +47,5 @@ describe("requestOriginAllowed", () => {
       "x-forwarded-host": "pi.example.com",
     });
     expect(requestOriginAllowed(c)).toBe(true);
-  });
-});
-
-describe("publicRequestUrl", () => {
-  it("rewrites the plain-socket scheme to the forwarded one", () => {
-    const request = new Request("http://omp.saop.cc/login.data?x=1", {
-      headers: { host: "omp.saop.cc", "x-forwarded-proto": "https" },
-    });
-    expect(publicRequestUrl(request)?.href).toBe("https://omp.saop.cc/login.data?x=1");
-  });
-  it("leaves direct requests untouched", () => {
-    const request = new Request("http://127.0.0.1:8192/sessions", {
-      headers: { host: "127.0.0.1:8192" },
-    });
-    expect(publicRequestUrl(request)).toBeNull();
-  });
-  it("keeps the socket scheme when nothing was forwarded", () => {
-    const request = new Request("http://localhost:8192/", { headers: { host: "localhost:8192" } });
-    expect(publicRequestUrl(request)).toBeNull();
   });
 });

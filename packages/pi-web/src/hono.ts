@@ -1,12 +1,10 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { RouterContextProvider } from "react-router";
 import { createHonoServer } from "react-router-hono-server/bun";
-import { setInternalFetch } from "@/lib/api";
 import { AgentRegistry } from "@/server/agent-registry";
-import { createApiApp, pageAuth } from "@/server/app";
+import { createApiApp } from "@/server/app";
 import { closeAllTerminals } from "@/server/routes/terminal";
-import { guardRequests, rewritePublicUrl } from "@/server/security";
+import { guardRequests } from "@/server/security";
 
 // The server bundle must be started from the package directory: the Hono
 // adapter serves `build/client` and `public/` relative to the process cwd.
@@ -28,29 +26,20 @@ export default await createHonoServer({
   // the server-side idle window must comfortably exceed the 30s heartbeat.
   customBunServer: { idleTimeout: 255 },
   async beforeAll(app) {
-    // Host/Origin checks run before static assets so nothing bypasses them; the public
-    // URL rewrite must come first so those checks (and React Router's CSRF check) see
-    // the browser's origin (forwarded scheme) rather than the plain socket.
-    app.use("*", rewritePublicUrl(app));
+    // Host/Origin checks run before static assets so nothing bypasses them.
     app.use("*", guardRequests);
     app.get("/healthz", (c) =>
       c.json({ ok: true, version: __PI_WEB_VERSION__, sessions: registry.size() }),
     );
   },
   configure(app) {
-    setInternalFetch((request) => app.request(request));
     app.route(
       "/api",
       createApiApp({ registry, version: __PI_WEB_VERSION__, ompVersion: __OMP_VERSION__ }),
     );
-    // Pages: browsers without a session cookie land on /login; assets are
-    // already served by the plugin before this runs.
-    app.use("*", pageAuth);
-  },
-  // React Router 8 requires a provider instance; routes read everything
-  // through `loaderFetch` so the map itself stays empty.
-  getLoadContext() {
-    return new RouterContextProvider();
+    // Everything else is the SPA shell (served by the plugin): the HTML is public,
+    // loaders and actions run in the browser, and every piece of data goes through
+    // the authenticated /api. Expired sessions are caught client-side (API 401 → /login).
   },
   async onGracefulShutdown() {
     closeAllTerminals();

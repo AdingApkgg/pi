@@ -1,5 +1,9 @@
 import { useState } from "react";
-import type { ActionFunctionArgs, LoaderFunctionArgs, MetaFunction } from "react-router";
+import type {
+  ClientActionFunctionArgs,
+  ClientLoaderFunctionArgs,
+  MetaFunction,
+} from "react-router";
 import { Form, Link, redirect, useActionData, useLoaderData, useSearchParams } from "react-router";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,54 +16,52 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { loaderFetch, serverFetch } from "@/lib/api";
+import { ApiRequestError, api } from "@/lib/api";
 import { t, useLocale } from "@/lib/i18n";
-import type { AuthStatus } from "@/shared/types";
 
 export const meta: MetaFunction = () => [{ title: t("settings.login.title") }];
 
-export async function loader({ request }: LoaderFunctionArgs) {
+export async function clientLoader({ request }: ClientLoaderFunctionArgs) {
   const url = new URL(request.url);
   const next = url.searchParams.get("next");
   const target = next?.startsWith("/") && !next.startsWith("//") ? next : "/";
-  const status = await loaderFetch<AuthStatus>(request, "/api/auth").catch(() => ({
-    configured: false,
-    source: null,
-  }));
+  const status = await api.authStatus().catch(() => ({ configured: false, source: null }));
+  // Already signed in (or no password configured): straight to the target.
   if (status.configured) {
-    const me = await serverFetch(request, "/api/server").catch(() => null);
-    if (me?.ok) throw redirect(target);
+    const signedIn = await api.server().then(
+      () => true,
+      () => false,
+    );
+    if (signedIn) throw redirect(target);
   }
   return { setup: !status.configured, target };
 }
 
-export async function action({ request }: ActionFunctionArgs) {
+export async function clientAction({ request }: ClientActionFunctionArgs) {
   const form = await request.formData();
   const password = String(form.get("password") ?? "");
   const setup = form.get("setup") === "1";
   const target = String(form.get("next") ?? "/");
-  const response = await serverFetch(request, setup ? "/api/auth/setup" : "/api/auth/login", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ password }),
-  });
-  if (response.ok) {
-    const cookie = response.headers.get("set-cookie");
-    return redirect(target, { headers: cookie ? { "set-cookie": cookie } : {} });
+  try {
+    // The response sets the session cookie for this origin.
+    if (setup) await api.setup(password);
+    else await api.login(password);
+  } catch (error) {
+    if (error instanceof ApiRequestError) {
+      if (error.status === 429 && error.retryAfter) {
+        return { error: t("settings.login.tooManyAttempts", { seconds: error.retryAfter }) };
+      }
+      return { error: error.message || t("settings.login.signInFailed") };
+    }
+    return { error: t("settings.login.signInFailed") };
   }
-  const retry = response.headers.get("retry-after");
-  const body = (await response.json().catch(() => ({}))) as { error?: string };
-  return {
-    error: retry
-      ? t("settings.login.tooManyAttempts", { seconds: retry })
-      : (body.error ?? t("settings.login.signInFailed")),
-  };
+  return redirect(target);
 }
 
 export default function LoginPage() {
   const [locale] = useLocale();
-  const loaderData = useLoaderData<typeof loader>();
-  const actionData = useActionData<typeof action>();
+  const loaderData = useLoaderData<typeof clientLoader>();
+  const actionData = useActionData<typeof clientAction>();
   const [params] = useSearchParams();
   const setup = loaderData.setup || params.get("setup") === "1";
   const target = loaderData.target || params.get("next") || "/";

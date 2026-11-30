@@ -1,4 +1,4 @@
-import type { Context, Hono, MiddlewareHandler } from "hono";
+import type { Context, MiddlewareHandler } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiError } from "../shared/types";
 import { getWebEnv } from "./env";
@@ -53,34 +53,6 @@ export function requestOriginAllowed(c: Context): boolean {
   const fwdHost = c.req.header("x-forwarded-host")?.split(",")[0]?.trim();
   return Boolean(fwdProto && fwdHost && origin === `${fwdProto}://${fwdHost}`);
 }
-
-/**
- * Bun builds `request.url` from the plain socket, so behind a TLS-terminating proxy
- * the URL says `http://<host>` while the browser lives on `https://<host>`. Consumers
- * that compare the two origins (React Router's action CSRF check) then reject every
- * form submit. Rebuild the URL from the allow-listed Host header plus the forwarded
- * scheme and re-dispatch the request through the app.
- */
-export function publicRequestUrl(request: Request): URL | null {
-  const host = request.headers.get("host");
-  const url = URL.parse(request.url);
-  if (!host || !url) return null;
-  const proto =
-    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
-    url.protocol.replace(":", "") ||
-    "http";
-  const publicOrigin = `${proto}://${host}`;
-  if (url.origin === publicOrigin) return null;
-  return URL.parse(`${publicOrigin}${url.pathname}${url.search}`);
-}
-
-export const rewritePublicUrl =
-  (app: Hono): MiddlewareHandler =>
-  async (c, next) => {
-    const url = publicRequestUrl(c.req.raw);
-    if (!url) return next();
-    return app.fetch(new Request(url.href, c.req.raw), c.env);
-  };
 
 export const guardRequests: MiddlewareHandler = async (c, next) => {
   if (!hostAllowed(c.req.header("host"))) {

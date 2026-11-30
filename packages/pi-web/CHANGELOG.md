@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- React Router now runs in SPA mode (`ssr: false`): loaders and actions execute in the browser and call `/api` with the same-origin cookie. Removed the SSR-only machinery (in-process `serverFetch`/`loaderFetch`, `RouterContextProvider` load context, the forwarded-scheme URL rewrite that existed for the server-side CSRF check, the pre-paint locale switch). API 401s now send the browser back to `/login` with the deep link preserved.
+
 ### Added
 
 - Session tree navigator: fork from any message, "edit from here", navigate between branches; subagent strip and panel; git worktree switcher; `#session` references; `!cmd` shell cards; standalone HTML export; per-session statistics popover.
@@ -29,4 +33,4 @@ Initial release: web UI for omp agent sessions, rewritten from [agegr/pi-web](ht
 
 ### Changed
 
-- Server runs on Bun with Hono via `react-router-hono-server`; the client is server-side rendered with React Router 8 and styled with shadcn/ui on Tailwind 4. Lint/format with Biome.
+- Server runs on Bun with Hono via `react-router-hono-server`; the client is a React Router 8 app styled with shadcn/ui on Tailwind 4. Lint/format with Biome.

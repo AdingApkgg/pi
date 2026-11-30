@@ -1,4 +1,3 @@
-import type { MiddlewareHandler } from "hono";
 import { Hono } from "hono";
 import { type AgentRegistry, projectRootOf } from "@/server/agent-registry";
 import { requireAuth } from "@/server/auth";
@@ -80,19 +79,6 @@ export function createApiApp(options: AppOptions): Hono {
 }
 
 /** Redirects unauthenticated browsers to `/login`; lets the SPA shell through otherwise. */
-export const pageAuth: MiddlewareHandler = async (c, next) => {
-  const path = c.req.path;
-  // Login page (and its `.data` form posts), the route manifest the client fetches
-  // before knowing whether it is signed in, static assets and the health check.
-  if (path === "/login" || path.startsWith("/login.") || path.startsWith("/login/")) return next();
-  if (path === "/healthz" || path === "/__manifest" || path === "/favicon.ico") return next();
-  if (path.startsWith("/assets/") || path.startsWith("/icons/")) return next();
-  // PWA shell: the service worker and manifest must be reachable before login.
-  if (path === "/sw.js" || path === "/manifest.webmanifest" || path === "/favicon.svg")
-    return next();
-  return requireAuth(c, next);
-};
-
 async function allowedTerminalCwds(registry: AgentRegistry): Promise<string[]> {
   const roots = new Set<string>([process.cwd()]);
   for (const cwd of registry.loadedCwds()) roots.add(cwd);

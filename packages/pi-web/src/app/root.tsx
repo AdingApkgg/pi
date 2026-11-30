@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from "react";
+import { useEffect } from "react";
 import type { LinksFunction, MetaFunction } from "react-router";
 import {
   isRouteErrorResponse,
@@ -13,7 +13,7 @@ import { Toaster } from "sonner";
 import appCss from "@/app/app.css?url";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { themeInitScript } from "@/hooks/use-theme";
-import { initLocale, t, useLocale } from "@/lib/i18n";
+import { t, useLocale } from "@/lib/i18n";
 import { registerSw } from "@/lib/push";
 import { bindFaviconBadge } from "@/lib/unread-store";
 
@@ -31,17 +31,14 @@ export const meta: MetaFunction = () => [
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
+  const [locale] = useLocale();
   // Service worker (PWA + web push) and the unread-count favicon badge.
-  // Switch to the visitor's locale before the first paint (see initLocale).
-  useLayoutEffect(() => {
-    initLocale();
-  }, []);
   useEffect(() => {
     void registerSw();
     return bindFaviconBadge();
   }, []);
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={locale}>
       <head>
         <meta charSet="utf-8" />
         <meta name="color-scheme" content="light dark" />

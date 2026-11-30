@@ -22,6 +22,7 @@
     "src/shared/**/*",
     "bin/**/*",
     "vite.config.ts",
+    "vite.meta.ts",
     "react-router.config.ts"
   ],
   "exclude": ["node_modules", "build"]
