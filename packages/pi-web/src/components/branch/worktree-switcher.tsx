@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api } from "@/lib/api";
 import { branchApi } from "@/lib/api-branch";
+import { t, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { WorktreeInfo, WorktreeListResponse } from "@/shared/types-branch";
 
@@ -34,6 +35,7 @@ export function WorktreeSwitcher({ cwd, className }: WorktreeSwitcherProps) {
   const [busy, setBusy] = useState<string | null>(null);
   const [branch, setBranch] = useState("");
   const [creating, setCreating] = useState(false);
+  const [locale] = useLocale();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -59,19 +61,19 @@ export function WorktreeSwitcher({ cwd, className }: WorktreeSwitcherProps) {
       setOpen(false);
       navigate(`/sessions/${encodeURIComponent(created.sessionId)}`);
     } catch (err) {
-      toast.error(`Could not open session: ${describe(err)}`);
+      toast.error(t("session.worktree.openSessionFailed", { error: describe(err) }, locale));
     } finally {
       setBusy(null);
     }
   };
 
   const remove = async (worktree: WorktreeInfo) => {
-    if (!window.confirm(`Remove worktree ${worktree.path}? Uncommitted changes block removal.`))
+    if (!window.confirm(t("session.worktree.removeConfirm", { path: worktree.path }, locale)))
       return;
     setBusy(worktree.path);
     try {
       await branchApi.worktrees.remove({ cwd, path: worktree.path });
-      toast.success("Worktree removed");
+      toast.success(t("session.worktree.removed", undefined, locale));
       await load();
     } catch (err) {
       toast.error(describe(err));
@@ -91,10 +93,12 @@ export function WorktreeSwitcher({ cwd, className }: WorktreeSwitcherProps) {
       await load();
       setOpen(false);
       toast.success(
-        created.createdBranch ? `Branch ${name} created` : `Worktree for ${name} ready`,
+        created.createdBranch
+          ? t("session.worktree.branchCreated", { name }, locale)
+          : t("session.worktree.ready", { name }, locale),
         {
           action: {
-            label: "Open",
+            label: t("common.open", undefined, locale),
             onClick: () => void openSession(created.worktree),
           },
         },
@@ -107,7 +111,7 @@ export function WorktreeSwitcher({ cwd, className }: WorktreeSwitcherProps) {
   };
 
   const current = data?.worktrees.find((w) => w.isCurrent);
-  const triggerLabel = current?.branch ?? (data?.repoRoot ? "Worktrees" : "Worktrees");
+  const triggerLabel = current?.branch ?? t("session.worktree.gitWorktrees", undefined, locale);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -116,11 +120,11 @@ export function WorktreeSwitcher({ cwd, className }: WorktreeSwitcherProps) {
           variant="ghost"
           size="sm"
           className={cn("h-7 max-w-[16ch] gap-1.5 px-2 text-xs", className)}
-          aria-label="Git worktrees"
+          aria-label={t("session.worktree.gitWorktrees", undefined, locale)}
           title={
             current?.path
               ? `${current.path}${current.branch ? ` (${current.branch})` : ""}`
-              : "Git worktrees"
+              : t("session.worktree.gitWorktrees", undefined, locale)
           }
         >
           <FolderGit2 className="size-3.5" />
@@ -129,7 +133,9 @@ export function WorktreeSwitcher({ cwd, className }: WorktreeSwitcherProps) {
       </PopoverTrigger>
       <PopoverContent align="start" className="w-96 p-0">
         <div className="flex items-center justify-between border-b px-3 py-2">
-          <p className="text-sm font-medium">Worktrees</p>
+          <p className="text-sm font-medium">
+            {t("session.worktree.gitWorktrees", undefined, locale)}
+          </p>
           {data?.repoRoot && (
             <p
               className="text-muted-foreground max-w-[60%] truncate font-mono text-[11px]"
@@ -142,15 +148,20 @@ export function WorktreeSwitcher({ cwd, className }: WorktreeSwitcherProps) {
         <div className="max-h-72 overflow-auto p-1.5">
           {loading && (
             <p className="text-muted-foreground flex items-center gap-2 px-2 py-3 text-xs">
-              <Loader2 className="size-3 animate-spin" /> Loading worktrees…
+              <Loader2 className="size-3 animate-spin" />{" "}
+              {t("session.worktree.loading", undefined, locale)}
             </p>
           )}
           {error && <p className="text-destructive px-2 py-2 text-xs">{error}</p>}
           {!loading && !error && data?.repoRoot === null && (
-            <p className="text-muted-foreground px-2 py-3 text-xs">Not inside a git repository.</p>
+            <p className="text-muted-foreground px-2 py-3 text-xs">
+              {t("session.worktree.notRepo", undefined, locale)}
+            </p>
           )}
           {!loading && !error && data && data.worktrees.length === 0 && (
-            <p className="text-muted-foreground px-2 py-3 text-xs">No worktrees.</p>
+            <p className="text-muted-foreground px-2 py-3 text-xs">
+              {t("session.worktree.none", undefined, locale)}
+            </p>
           )}
           {data?.worktrees.map((worktree) => {
             const isBusy = busy === worktree.path;
@@ -169,13 +180,28 @@ export function WorktreeSwitcher({ cwd, className }: WorktreeSwitcherProps) {
                     </span>
                     {worktree.isCurrent && (
                       <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
-                        current
+                        {t("session.status.current", undefined, locale)}
                       </Badge>
                     )}
-                    {worktree.locked && <Lock className="size-3 shrink-0" aria-label="locked" />}
+                    {worktree.locked && (
+                      <Lock
+                        className="size-3 shrink-0"
+                        aria-label={t("session.worktree.locked", undefined, locale)}
+                      />
+                    )}
                     {worktree.openSessions > 0 && (
                       <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
-                        {worktree.openSessions} session{worktree.openSessions === 1 ? "" : "s"}
+                        {worktree.openSessions === 1
+                          ? t(
+                              "session.worktree.sessionsOne",
+                              { count: worktree.openSessions },
+                              locale,
+                            )
+                          : t(
+                              "session.worktree.sessionsMany",
+                              { count: worktree.openSessions },
+                              locale,
+                            )}
                       </Badge>
                     )}
                   </p>
@@ -196,7 +222,11 @@ export function WorktreeSwitcher({ cwd, className }: WorktreeSwitcherProps) {
                   disabled={isBusy}
                   onClick={() => void openSession(worktree)}
                 >
-                  {isBusy ? <Loader2 className="size-3 animate-spin" /> : "Open in new session"}
+                  {isBusy ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    t("session.worktree.openInNewSession", undefined, locale)
+                  )}
                 </Button>
                 {!worktree.isCurrent && (
                   <Button
@@ -205,8 +235,12 @@ export function WorktreeSwitcher({ cwd, className }: WorktreeSwitcherProps) {
                     className="text-muted-foreground hover:text-destructive size-6"
                     disabled={isBusy || worktree.locked}
                     onClick={() => void remove(worktree)}
-                    aria-label={`Remove worktree ${worktree.path}`}
-                    title={worktree.locked ? "Worktree is locked" : "Remove worktree"}
+                    aria-label={t("session.worktree.removeOne", { path: worktree.path }, locale)}
+                    title={
+                      worktree.locked
+                        ? t("session.worktree.lockedTitle", undefined, locale)
+                        : t("session.worktree.removeTitle", undefined, locale)
+                    }
                   >
                     <Trash2 className="size-3" />
                   </Button>
@@ -218,15 +252,15 @@ export function WorktreeSwitcher({ cwd, className }: WorktreeSwitcherProps) {
         {data?.repoRoot && (
           <form onSubmit={(event) => void create(event)} className="border-t p-2">
             <p className="text-muted-foreground mb-1.5 text-[11px]">
-              New worktree: a branch is created from HEAD when it does not exist.
+              {t("session.worktree.formHint", undefined, locale)}
             </p>
             <div className="flex gap-1.5">
               <Input
                 value={branch}
                 onChange={(e) => setBranch(e.target.value)}
-                placeholder="branch name, e.g. feature/login"
+                placeholder={t("session.worktree.branchPlaceholder", undefined, locale)}
                 className="h-7 text-xs"
-                aria-label="Branch for new worktree"
+                aria-label={t("session.worktree.branchLabel", undefined, locale)}
                 spellCheck={false}
               />
               <Button
@@ -240,7 +274,7 @@ export function WorktreeSwitcher({ cwd, className }: WorktreeSwitcherProps) {
                 ) : (
                   <Plus className="size-3" />
                 )}
-                Create
+                {t("session.worktree.create", undefined, locale)}
               </Button>
             </div>
           </form>

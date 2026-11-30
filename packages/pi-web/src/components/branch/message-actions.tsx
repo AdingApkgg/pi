@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { getLocale, t, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { AgentMessage } from "@/shared/types";
 
@@ -56,7 +57,7 @@ export async function copyMessage(message: AgentMessage): Promise<void> {
   const text = messagePlainText(message);
   if (!text) return;
   await navigator.clipboard.writeText(text);
-  toast.success("Copied to clipboard");
+  toast.success(t("common.copiedToClipboard", undefined, getLocale()));
 }
 
 /** Hover menu on transcript messages: fork, edit from here, copy. */
@@ -67,6 +68,7 @@ export function MessageActions({
   align = "start",
   className,
 }: MessageActionsProps) {
+  const [locale] = useLocale();
   const editable = message.role === "user" || message.role === "assistant";
   if (!editable) return null;
   return (
@@ -79,24 +81,26 @@ export function MessageActions({
             "text-muted-foreground hover:text-foreground size-7 rounded-md opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100",
             className,
           )}
-          aria-label="Message actions"
-          title="Message actions"
+          aria-label={t("session.messageActions.actions", undefined, locale)}
+          title={t("session.messageActions.actions", undefined, locale)}
         >
           <MoreHorizontal className="size-4" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align={align} side="bottom" className="w-48">
         <DropdownMenuItem onSelect={() => onAction("fork", message)} disabled={busy}>
-          <GitBranch className="size-4" /> Fork from here
+          <GitBranch className="size-4" />{" "}
+          {t("session.messageActions.forkFromHere", undefined, locale)}
         </DropdownMenuItem>
         {message.role === "user" && (
           <DropdownMenuItem onSelect={() => onAction("edit", message)} disabled={busy}>
-            <Pencil className="size-4" /> Edit from here
+            <Pencil className="size-4" />{" "}
+            {t("session.messageActions.editFromHere", undefined, locale)}
           </DropdownMenuItem>
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => void copyMessage(message)}>
-          <Copy className="size-4" /> Copy
+          <Copy className="size-4" /> {t("common.copy", undefined, locale)}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

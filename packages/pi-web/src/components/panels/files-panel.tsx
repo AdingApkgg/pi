@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { FILE_WATCH_KEY, useFileWatch } from "@/lib/api-platform";
+import { formatBytes, t, useLocale } from "@/lib/i18n";
 import { readStored, writeStored } from "@/lib/local-storage";
 import { cn } from "@/lib/utils";
 import type { FileEntry, FileReadResponse } from "@/shared/types";
@@ -55,6 +56,7 @@ export function FilesPanel({ root }: { root: string }) {
   const [loading, setLoading] = useState(false);
   const [version, setVersion] = useState(0);
   const [watch, setWatch] = useState(() => readStored(FILE_WATCH_KEY) !== "false");
+  const [locale] = useLocale();
   const requestSeq = useRef(0);
 
   const load = useCallback(async (path: string) => {
@@ -109,7 +111,7 @@ export function FilesPanel({ root }: { root: string }) {
     if (!file || draft === null) return;
     try {
       await api.files.write(file.path, draft);
-      toast.success("Saved");
+      toast.success(t("session.files.saved", undefined, locale));
       setFile({ ...file, content: draft, size: draft.length });
       setDraft(null);
     } catch (error) {
@@ -118,7 +120,7 @@ export function FilesPanel({ root }: { root: string }) {
   };
 
   const remove = async (path: string) => {
-    if (!window.confirm(`Delete ${path}?`)) return;
+    if (!window.confirm(t("session.files.deleteConfirm", { path }, locale))) return;
     try {
       await api.files.delete(path);
       if (selected === path) {
@@ -167,14 +169,16 @@ export function FilesPanel({ root }: { root: string }) {
             size="icon"
             className="size-6"
             onClick={() => setVersion((v) => v + 1)}
-            aria-label="Refresh"
+            aria-label={t("common.refresh", undefined, locale)}
           >
             <RefreshCw className="size-3" />
           </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-auto py-1">
           {rows.length === 0 && (
-            <p className="text-muted-foreground px-3 py-2 text-xs">Empty directory</p>
+            <p className="text-muted-foreground px-3 py-2 text-xs">
+              {t("session.files.emptyDirectory", undefined, locale)}
+            </p>
           )}
           {rows.map(({ entry, depth }) => {
             const isDir = entry.type === "directory";
@@ -215,7 +219,7 @@ export function FilesPanel({ root }: { root: string }) {
                     e.stopPropagation();
                     void remove(entry.path);
                   }}
-                  aria-label="Delete"
+                  aria-label={t("common.delete", undefined, locale)}
                 >
                   <Trash2 className="size-3" />
                 </button>
@@ -226,9 +230,15 @@ export function FilesPanel({ root }: { root: string }) {
       </div>
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {!file && !loading && (
-          <p className="text-muted-foreground p-6 text-xs">Select a file to view it.</p>
+          <p className="text-muted-foreground p-6 text-xs">
+            {t("session.files.selectFile", undefined, locale)}
+          </p>
         )}
-        {loading && <p className="text-muted-foreground p-6 text-xs">Loading…</p>}
+        {loading && (
+          <p className="text-muted-foreground p-6 text-xs">
+            {t("common.loading", undefined, locale)}
+          </p>
+        )}
         {file && (
           <FileViewer
             file={file}
@@ -255,6 +265,7 @@ function FileViewer(props: {
   onToggleWatch: () => void;
 }) {
   const { file, draft, onDraft, onSave, onReload, watch, onToggleWatch } = props;
+  const [locale] = useLocale();
   const extension = ext(file.path);
   const editing = draft !== null;
   const editable = !file.binary && extension !== "svg";
@@ -268,9 +279,9 @@ function FileViewer(props: {
       if (event.type === "change") {
         void onReload(file.path);
       } else if (event.type === "rename") {
-        toast.info("File was removed on disk");
+        toast.info(t("session.files.removedOnDisk", undefined, locale));
       } else if (event.type === "error") {
-        toast.error(event.message ?? "Watch error");
+        toast.error(event.message ?? t("session.files.watchError", undefined, locale));
       }
     },
     canWatch,
@@ -282,7 +293,7 @@ function FileViewer(props: {
         {file.path}
       </span>
       <span className="text-muted-foreground text-[10px] tabular-nums">
-        {formatSize(file.size)}
+        {formatBytes(file.size, locale)}
       </span>
       {watchable(file) && !editing && (
         <Button
@@ -290,7 +301,11 @@ function FileViewer(props: {
           size="icon-sm"
           onClick={onToggleWatch}
           aria-pressed={watch}
-          title={watch ? "Auto-reload on change: on" : "Auto-reload on change: off"}
+          title={
+            watch
+              ? t("session.files.autoReloadOn", undefined, locale)
+              : t("session.files.autoReloadOff", undefined, locale)
+          }
         >
           {watch ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
         </Button>
@@ -302,7 +317,7 @@ function FileViewer(props: {
           className="h-6 px-2 text-xs"
           onClick={() => onDraft(file.content ?? "")}
         >
-          <FilePen className="size-3" /> Edit
+          <FilePen className="size-3" /> {t("common.edit", undefined, locale)}
         </Button>
       )}
       {editing && (
@@ -313,16 +328,18 @@ function FileViewer(props: {
             className="h-6 px-2 text-xs"
             onClick={() => onDraft(null)}
           >
-            Cancel
+            {t("common.cancel", undefined, locale)}
           </Button>
           <Button
             size="sm"
             className="h-6 px-2 text-xs"
             onClick={onSave}
             disabled={file.truncated}
-            title={file.truncated ? "File is truncated; saving would overwrite it" : undefined}
+            title={
+              file.truncated ? t("session.files.truncatedTitle", undefined, locale) : undefined
+            }
           >
-            <Save className="size-3" /> Save
+            <Save className="size-3" /> {t("common.save", undefined, locale)}
           </Button>
         </>
       )}
@@ -406,10 +423,10 @@ function FileViewer(props: {
       <>
         {header}
         <div className="text-muted-foreground flex flex-wrap items-center gap-3 p-6 text-xs">
-          <span>Binary file — download it or open it with another application.</span>
+          <span>{t("session.files.binaryFile", undefined, locale)}</span>
           <Button asChild variant="outline" size="sm" className="h-7 text-xs">
             <a href={rawUrl} download={file.path.split(/[\\/]/).pop() || file.path}>
-              <Download className="size-3" /> Download
+              <Download className="size-3" /> {t("common.download", undefined, locale)}
             </a>
           </Button>
         </div>
@@ -429,7 +446,11 @@ function FileViewer(props: {
         />
         {file.truncated && (
           <p className="bg-muted/40 text-muted-foreground border-t px-3 py-1 text-[11px]">
-            Only the first {formatSize(file.content?.length ?? 0)} is loaded — saving is disabled.
+            {t(
+              "session.files.partialLoaded",
+              { size: formatBytes(file.content?.length ?? 0, locale) },
+              locale,
+            )}
           </p>
         )}
       </>
@@ -453,8 +474,14 @@ function FileViewer(props: {
         {header}
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
           <p className="text-muted-foreground text-xs">
-            This file is {formatSize(file.size)}. Only the first{" "}
-            {formatSize(file.content?.length ?? 0)} can be previewed.
+            {t(
+              "session.files.tooLarge",
+              {
+                size: formatBytes(file.size, locale),
+                loaded: formatBytes(file.content?.length ?? 0, locale),
+              },
+              locale,
+            )}
           </p>
           <Button
             variant="outline"
@@ -462,7 +489,7 @@ function FileViewer(props: {
             onClick={() => onDraft(file.content ?? "")}
             disabled={!editable}
           >
-            <FilePen className="size-3" /> Open in editor
+            <FilePen className="size-3" /> {t("session.files.openInEditor", undefined, locale)}
           </Button>
         </div>
         <pre className="text-muted-foreground max-h-48 overflow-auto border-t p-3 font-mono text-[11px] leading-5 whitespace-pre opacity-70">
@@ -480,10 +507,4 @@ function FileViewer(props: {
       </pre>
     </>
   );
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }

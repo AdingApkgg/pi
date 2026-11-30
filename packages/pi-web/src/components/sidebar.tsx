@@ -40,22 +40,29 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTheme } from "@/hooks/use-theme";
 import { api } from "@/lib/api";
+import { type Locale, t, useLocale } from "@/lib/i18n";
 import { projectLabel, useLists } from "@/lib/lists-store";
 import { isUnread } from "@/lib/unread-store";
 import { cn } from "@/lib/utils";
 import type { RunningSessions, SessionSummary } from "@/shared/types";
 
 export function SidebarToggleButton() {
+  const [locale] = useLocale();
   return (
     <Sheet>
       <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="md:hidden" aria-label="Open sessions">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="md:hidden"
+          aria-label={t("session.sidebar.openSessions", undefined, locale)}
+        >
           <PanelLeft />
         </Button>
       </SheetTrigger>
       <SheetContent side="left" className="w-[300px] p-0">
         <SheetHeader className="sr-only">
-          <SheetTitle>Sessions</SheetTitle>
+          <SheetTitle>{t("common.sessions", undefined, locale)}</SheetTitle>
         </SheetHeader>
         <Sidebar />
       </SheetContent>
@@ -65,6 +72,7 @@ export function SidebarToggleButton() {
 
 export function Sidebar() {
   const navigate = useNavigate();
+  const [locale] = useLocale();
   const { sessions, running, ui, refresh, refreshRunning, setUi } = useLists();
   const [query, setQuery] = useState("");
 
@@ -154,16 +162,24 @@ export function Sidebar() {
       <div className="flex items-center gap-1 px-3 pt-3 pb-1">
         <Link to="/sessions" className="flex items-center gap-2 px-1 font-semibold tracking-tight">
           <Sparkles className="size-4" />
+          {/* i18n-ignore technical badge, brand or template HTML */}
           <span>pi-web</span>
         </Link>
         <div className="ml-auto flex items-center gap-0.5">
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button variant="ghost" size="icon" onClick={newSession} aria-label="New session">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={newSession}
+                aria-label={t("session.sidebar.newSession", undefined, locale)}
+              >
                 <Plus />
               </Button>
             </TooltipTrigger>
-            <TooltipContent>New session (Ctrl+Alt+N)</TooltipContent>
+            <TooltipContent>
+              {t("session.sidebar.newSessionHint", undefined, locale)}
+            </TooltipContent>
           </Tooltip>
           <ThemePicker compact />
         </div>
@@ -174,28 +190,31 @@ export function Sidebar() {
           <Input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search sessions"
+            placeholder={t("session.sidebar.searchSessions", undefined, locale)}
             className="h-8 pl-8 text-sm"
-            aria-label="Search sessions"
+            aria-label={t("session.sidebar.searchSessions", undefined, locale)}
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery("")}
               className="text-muted-foreground hover:text-foreground absolute top-1/2 right-2 -translate-y-1/2"
-              aria-label="Clear search"
+              aria-label={t("session.sidebar.clearSearch", undefined, locale)}
             >
               <X className="size-3.5" />
             </button>
           )}
         </div>
       </div>
-      <nav className="flex-1 overflow-y-auto px-2 pb-2" aria-label="Sessions">
+      <nav
+        className="flex-1 overflow-y-auto px-2 pb-2"
+        aria-label={t("common.sessions", undefined, locale)}
+      >
         {groups.length === 0 && (
           <p className="text-muted-foreground px-3 py-6 text-center text-xs">
             {sessions.length === 0
-              ? "No sessions yet. Create one to get started."
-              : "No sessions match."}
+              ? t("session.sidebar.emptyNoSessions", undefined, locale)
+              : t("session.sidebar.emptyNoMatch", undefined, locale)}
           </p>
         )}
         {groups.map(([root, list]) => (
@@ -229,7 +248,8 @@ export function Sidebar() {
                 size="sm"
                 className="text-muted-foreground w-full justify-start text-xs"
               >
-                <Archive className="size-3.5" /> {archivedCount} archived
+                <Archive className="size-3.5" />{" "}
+                {t("session.sidebar.archivedCount", { count: archivedCount }, locale)}
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" side="top" className="max-h-80 w-64 overflow-y-auto">
@@ -258,7 +278,7 @@ export function Sidebar() {
             )
           }
         >
-          <Settings className="size-4" /> Settings
+          <Settings className="size-4" /> {t("common.settings", undefined, locale)}
         </NavLink>
       </div>
     </aside>
@@ -280,6 +300,7 @@ function SessionRow(props: {
 }) {
   const { session, running, pinned, onPin, onArchive, onChanged } = props;
   const navigate = useNavigate();
+  const [locale] = useLocale();
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(session.name ?? "");
   const isRunning = running?.runningSessionIds.includes(session.id) ?? false;
@@ -335,7 +356,7 @@ function SessionRow(props: {
             onChange={(e) => setName(e.target.value)}
             onBlur={() => void rename()}
             className="h-7 text-sm"
-            aria-label="Session name"
+            aria-label={t("session.sidebar.sessionName", undefined, locale)}
           />
         </form>
       ) : (
@@ -356,23 +377,26 @@ function SessionRow(props: {
             <Tooltip>
               <TooltipTrigger asChild>
                 <Badge variant="outline" className="h-4 px-1 text-[10px]">
-                  input
+                  {t("session.sidebar.inputBadge", undefined, locale)}
                 </Badge>
               </TooltipTrigger>
-              <TooltipContent>Waiting for your input</TooltipContent>
+              <TooltipContent>{t("session.sidebar.inputHint", undefined, locale)}</TooltipContent>
             </Tooltip>
           )}
           {isRunning ? (
-            <Loader2 className="text-primary size-3.5 shrink-0 animate-spin" aria-label="Running" />
+            <Loader2
+              className="text-primary size-3.5 shrink-0 animate-spin"
+              aria-label={t("session.sidebar.running", undefined, locale)}
+            />
           ) : hasSubagents ? (
             <Circle
               className="fill-primary text-primary size-2 shrink-0"
-              aria-label="Subagents active"
+              aria-label={t("session.sidebar.subagentsActive", undefined, locale)}
             />
           ) : null}
           {pinned && <Pin className="text-muted-foreground size-3 shrink-0" />}
           <span className="text-muted-foreground w-8 shrink-0 text-right text-[10px] tabular-nums">
-            {timeAgo(session.modified)}
+            {timeAgo(session.modified, locale)}
           </span>
         </NavLink>
       )}
@@ -382,7 +406,7 @@ function SessionRow(props: {
             variant="ghost"
             size="icon"
             className="text-muted-foreground hover:bg-sidebar-accent absolute top-1 right-9 size-6 opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100"
-            aria-label="Session actions"
+            aria-label={t("session.sidebar.sessionActions", undefined, locale)}
           >
             <ChevronDown className="size-3.5" />
           </Button>
@@ -394,46 +418,47 @@ function SessionRow(props: {
               setRenaming(true);
             }}
           >
-            <Pencil /> Rename
+            <Pencil /> {t("session.sidebar.rename", undefined, locale)}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={onPin}>
-            {pinned ? <PinOff /> : <Pin />} {pinned ? "Unpin" : "Pin"}
+            {pinned ? <PinOff /> : <Pin />}{" "}
+            {t(pinned ? "session.sidebar.unpin" : "session.sidebar.pin", undefined, locale)}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={fork}>
-            <GitFork /> Fork
+            <GitFork /> {t("session.sidebar.fork", undefined, locale)}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={onArchive}>
-            <Archive /> Archive
+            <Archive /> {t("session.sidebar.archive", undefined, locale)}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>
-              <FileText /> Copy
+              <FileText /> {t("common.copy", undefined, locale)}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
               <DropdownMenuItem
                 onClick={() =>
                   void navigator.clipboard
                     .writeText(session.id)
-                    .then(() => toast.success("Id copied"))
+                    .then(() => toast.success(t("session.sidebar.idCopied", undefined, locale)))
                 }
               >
-                Session id
+                {t("session.sidebar.sessionId", undefined, locale)}
               </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() =>
                   void navigator.clipboard
                     .writeText(session.path)
-                    .then(() => toast.success("Path copied"))
+                    .then(() => toast.success(t("session.sidebar.pathCopied", undefined, locale)))
                 }
               >
-                Session path
+                {t("session.sidebar.sessionPath", undefined, locale)}
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={remove}>
-            <Trash2 /> Delete
+            <Trash2 /> {t("common.delete", undefined, locale)}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -441,11 +466,12 @@ function SessionRow(props: {
   );
 }
 
-function timeAgo(ms: number): string {
+/** Compact age for the narrow sidebar slot ("5m", "3h", "2d"); empty under a minute. */
+function timeAgo(ms: number, locale: Locale): string {
   const minutes = Math.round((Date.now() - ms) / 60_000);
   if (minutes < 1) return "";
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return t("session.sidebar.timeMinutes", { n: minutes }, locale);
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  return `${Math.round(hours / 24)}d`;
+  if (hours < 24) return t("session.sidebar.timeHours", { n: hours }, locale);
+  return t("session.sidebar.timeDays", { n: Math.round(hours / 24) }, locale);
 }

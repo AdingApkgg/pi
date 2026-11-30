@@ -1,5 +1,5 @@
 import { Bell, BellRing, Loader2, Send } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +13,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useNotifications } from "@/hooks/use-notifications";
+import { type MessageKey, t, useLocale } from "@/lib/i18n";
 import {
   apiPush,
   getPushSubscription,
@@ -25,12 +26,22 @@ export interface PushSettingsProps {
   className?: string;
 }
 
-const PERMISSION_LABEL: Record<NotificationPermission | "unsupported", string> = {
-  granted: "allowed",
-  denied: "blocked by the browser",
-  default: "not asked yet",
-  unsupported: "not supported",
+/** Message key describing each notification-permission state. */
+const PERMISSION_LABEL: Record<NotificationPermission | "unsupported", MessageKey> = {
+  granted: "settings.push.permission.granted",
+  denied: "settings.push.permission.denied",
+  default: "settings.push.permission.default",
+  unsupported: "settings.push.permission.unsupported",
 };
+
+/** Reactive translator bound to the current locale; re-renders the caller on change. */
+function useT() {
+  const [locale] = useLocale();
+  return useCallback(
+    (key: MessageKey, params?: Record<string, string | number>) => t(key, params, locale),
+    [locale],
+  );
+}
 
 /**
  * Notification preferences for this browser: local desktop notifications
@@ -38,6 +49,7 @@ const PERMISSION_LABEL: Record<NotificationPermission | "unsupported", string> =
  * closed, through the service worker) with a "Send test" action.
  */
 export function PushSettings({ className }: PushSettingsProps) {
+  const T = useT();
   const notifications = useNotifications();
   const [pushReady, setPushReady] = useState(false);
   const [subscribed, setSubscribed] = useState(false);
@@ -62,9 +74,9 @@ export function PushSettings({ className }: PushSettingsProps) {
     try {
       await subscribePush();
       setSubscribed(true);
-      toast.success("Push notifications enabled for this device");
+      toast.success(T("settings.push.enabledToast"));
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not enable push notifications");
+      toast.error(error instanceof Error ? error.message : T("settings.push.enableFailed"));
     } finally {
       setBusy(null);
     }
@@ -76,7 +88,7 @@ export function PushSettings({ className }: PushSettingsProps) {
       await unsubscribePush();
       setSubscribed(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not disable push notifications");
+      toast.error(error instanceof Error ? error.message : T("settings.push.disableFailed"));
     } finally {
       setBusy(null);
     }
@@ -87,13 +99,20 @@ export function PushSettings({ className }: PushSettingsProps) {
     try {
       const result = await apiPush.test();
       if (result.sent > 0)
-        toast.success(`Test push sent to ${result.sent} device${result.sent === 1 ? "" : "s"}`);
+        toast.success(
+          result.sent === 1
+            ? T("settings.push.testSentOne")
+            : T("settings.push.testSentMany", { count: result.sent }),
+        );
       else
-        toast.warning("No push was delivered", {
-          description: `${result.failed} failed, ${result.removed} removed`,
+        toast.warning(T("settings.push.noneDelivered"), {
+          description: T("settings.push.noneDeliveredDetail", {
+            failed: result.failed,
+            removed: result.removed,
+          }),
         });
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Push test failed");
+      toast.error(error instanceof Error ? error.message : T("settings.push.testFailed"));
     } finally {
       setBusy(null);
     }
@@ -103,12 +122,9 @@ export function PushSettings({ className }: PushSettingsProps) {
     <Card className={className}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-base">
-          <Bell className="size-4" /> Notifications
+          <Bell className="size-4" /> {T("settings.push.title")}
         </CardTitle>
-        <CardDescription>
-          Get notified when a session finishes, errors or waits for you while this tab is in the
-          background. Push also works while pi-web is closed.
-        </CardDescription>
+        <CardDescription>{T("settings.push.description")}</CardDescription>
         <CardAction>
           <Button
             variant="outline"
@@ -117,7 +133,7 @@ export function PushSettings({ className }: PushSettingsProps) {
             disabled={!pushReady || !subscribed || busy !== null}
           >
             {busy === "test" ? <Loader2 className="animate-spin" /> : <Send />}
-            Send test
+            {T("settings.push.sendTest")}
           </Button>
         </CardAction>
       </CardHeader>
@@ -130,11 +146,13 @@ export function PushSettings({ className }: PushSettingsProps) {
             onCheckedChange={(checked) => void notifications.setEnabled(checked)}
           />
           <Label htmlFor="toggle-desktop-notifications" className="flex-1">
-            Desktop notifications
+            {T("settings.push.desktop")}
             <span className="text-muted-foreground block text-xs font-normal">
               {notifications.supported
-                ? `Permission ${PERMISSION_LABEL[notifications.permission]}. Shown when the tab is hidden.`
-                : "Not supported in this browser."}
+                ? T("settings.push.permission", {
+                    status: T(PERMISSION_LABEL[notifications.permission]),
+                  })
+                : T("settings.push.desktopUnsupported")}
             </span>
           </Label>
         </div>
@@ -147,14 +165,14 @@ export function PushSettings({ className }: PushSettingsProps) {
           />
           <Label htmlFor="toggle-web-push" className="flex-1">
             <span className="flex items-center gap-1.5">
-              <BellRing className="size-3.5" /> Web Push on this device
+              <BellRing className="size-3.5" /> {T("settings.push.webPush")}
             </span>
             <span className="text-muted-foreground block text-xs font-normal">
               {!pushReady
-                ? "Requires HTTPS (or localhost) and a browser with service workers."
+                ? T("settings.push.requiresHttps")
                 : subscribed
-                  ? "This device receives pushes for every session."
-                  : "Enable to receive pushes while pi-web is closed."}
+                  ? T("settings.push.subscribed")
+                  : T("settings.push.enableHint")}
             </span>
           </Label>
           {busy === "enable" && <Loader2 className="text-muted-foreground size-4 animate-spin" />}

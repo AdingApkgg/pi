@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { SidebarToggleButton } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { t, useLocale } from "@/lib/i18n";
 import { readStored, writeStored } from "@/lib/local-storage";
 import { cn } from "@/lib/utils";
 
@@ -66,6 +67,7 @@ interface AppShellProps {
 }
 
 export function AppShell({ sidebar, rightPanel, children }: AppShellProps) {
+  const [locale] = useLocale();
   const [prefs, setPrefs] = useState<PanelPrefs>(DEFAULT_PREFS);
   useEffect(() => {
     setPrefs(loadPrefs());
@@ -92,6 +94,7 @@ export function AppShell({ sidebar, rightPanel, children }: AppShellProps) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="bg-background/95 flex h-10 shrink-0 items-center gap-1 border-b px-2 backdrop-blur">
           <SidebarToggleButton />
+          {/* i18n-ignore technical badge, brand or template HTML */}
           <span className="font-semibold tracking-tight">pi-web</span>
           <span className="flex-1" />
           {canPanel && (
@@ -103,13 +106,13 @@ export function AppShell({ sidebar, rightPanel, children }: AppShellProps) {
                 >
                   <TabsList className="h-7">
                     <TabsTrigger value="terminal" className="h-5 gap-1 px-2 text-xs">
-                      <TerminalIcon className="size-3" /> Terminal
+                      <TerminalIcon className="size-3" /> {t("common.terminal", undefined, locale)}
                     </TabsTrigger>
                     <TabsTrigger value="files" className="h-5 gap-1 px-2 text-xs">
-                      <Files className="size-3" /> Files
+                      <Files className="size-3" /> {t("common.files", undefined, locale)}
                     </TabsTrigger>
                     <TabsTrigger value="git" className="h-5 gap-1 px-2 text-xs">
-                      <FolderGit2 className="size-3" /> Git
+                      <FolderGit2 className="size-3" /> {t("common.git", undefined, locale)}
                     </TabsTrigger>
                   </TabsList>
                 </Tabs>
@@ -118,7 +121,11 @@ export function AppShell({ sidebar, rightPanel, children }: AppShellProps) {
                 variant="ghost"
                 size="icon"
                 className="size-7"
-                aria-label={panelOpen ? "Close panel" : "Open panel"}
+                aria-label={t(
+                  panelOpen ? "session.appShell.closePanel" : "session.appShell.openPanel",
+                  undefined,
+                  locale,
+                )}
                 onClick={() => setPrefs((p) => ({ ...p, open: !p.open }))}
               >
                 <PanelRight className={cn("size-4", panelOpen && "text-primary")} />

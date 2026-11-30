@@ -1,6 +1,7 @@
 import { Ban, CircleCheck, CircleX, Terminal } from "lucide-react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
+import { t, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { ExecutionMessage } from "@/shared/types";
 
@@ -11,6 +12,7 @@ export interface ExecutionCardProps {
 
 /** Shell/python execution recorded in the transcript: command line + exit badge, output collapsed. */
 export function ExecutionCard({ message, className }: ExecutionCardProps) {
+  const [locale] = useLocale();
   const command = message.command ?? message.code ?? "";
   const firstLine = command.split("\n", 1)[0] ?? "";
   const extraLines = command.split("\n").length - 1;
@@ -44,7 +46,9 @@ export function ExecutionCard({ message, className }: ExecutionCardProps) {
         </span>
         <code className="min-w-0 flex-1 truncate font-mono">{firstLine}</code>
         {extraLines > 0 && (
-          <span className="text-muted-foreground shrink-0">+{extraLines} lines</span>
+          <span className="text-muted-foreground shrink-0">
+            {t("session.executionCard.moreLines", { count: extraLines }, locale)}
+          </span>
         )}
         <ExitBadge status={status} exitCode={message.exitCode} />
       </button>
@@ -56,16 +60,18 @@ export function ExecutionCard({ message, className }: ExecutionCardProps) {
             </pre>
           )}
           <pre className="max-h-80 overflow-auto font-mono whitespace-pre-wrap break-words">
-            {message.output || "(no output)"}
+            {message.output || t("session.status.noOutput", undefined, locale)}
           </pre>
           {(message.truncated || message.output.endsWith("\n…")) && (
-            <p className="text-muted-foreground mt-1 italic">Output truncated.</p>
+            <p className="text-muted-foreground mt-1 italic">
+              {t("session.executionCard.truncated", undefined, locale)}
+            </p>
           )}
           {message.images?.map((image, index) => (
             <img
               key={index}
               src={`data:${image.mimeType};base64,${image.data}`}
-              alt="command output"
+              alt={t("session.executionCard.outputAlt", undefined, locale)}
               className="mt-2 max-h-64 rounded border"
             />
           ))}
@@ -78,6 +84,7 @@ export function ExecutionCard({ message, className }: ExecutionCardProps) {
 type ExitStatus = "ok" | "fail" | "cancelled" | "unknown";
 
 function ExitBadge({ status, exitCode }: { status: ExitStatus; exitCode: number | undefined }) {
+  const [locale] = useLocale();
   switch (status) {
     case "ok":
       return (
@@ -85,19 +92,21 @@ function ExitBadge({ status, exitCode }: { status: ExitStatus; exitCode: number 
           variant="outline"
           className="shrink-0 gap-1 border-emerald-500/40 text-emerald-700 dark:text-emerald-400"
         >
+          {/* i18n-ignore technical badge, brand or template HTML */}
           <CircleCheck className="size-3" /> exit 0
         </Badge>
       );
     case "fail":
       return (
         <Badge variant="outline" className="shrink-0 gap-1 border-destructive/40 text-destructive">
+          {/* i18n-ignore technical badge, brand or template HTML */}
           <CircleX className="size-3" /> exit {exitCode}
         </Badge>
       );
     case "cancelled":
       return (
         <Badge variant="outline" className="text-muted-foreground shrink-0 gap-1">
-          <Ban className="size-3" /> cancelled
+          <Ban className="size-3" /> {t("session.status.cancelled", undefined, locale)}
         </Badge>
       );
     default:

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import type { LinksFunction, MetaFunction } from "react-router";
 import {
   isRouteErrorResponse,
@@ -13,6 +13,7 @@ import { Toaster } from "sonner";
 import appCss from "@/app/app.css?url";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { themeInitScript } from "@/hooks/use-theme";
+import { initLocale, t, useLocale } from "@/lib/i18n";
 import { registerSw } from "@/lib/push";
 import { bindFaviconBadge } from "@/lib/unread-store";
 
@@ -24,13 +25,17 @@ export const links: LinksFunction = () => [
 ];
 
 export const meta: MetaFunction = () => [
-  { title: "pi-web" },
+  { title: "pi-web" }, // i18n-ignore product name
   { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
   { name: "theme-color", content: "oklch(0.145 0 0)" },
 ];
 
 export function Layout({ children }: { children: React.ReactNode }) {
   // Service worker (PWA + web push) and the unread-count favicon badge.
+  // Switch to the visitor's locale before the first paint (see initLocale).
+  useLayoutEffect(() => {
+    initLocale();
+  }, []);
   useEffect(() => {
     void registerSw();
     return bindFaviconBadge();
@@ -61,6 +66,7 @@ export default function App() {
 }
 
 export function ErrorBoundary() {
+  const [locale] = useLocale();
   const error = useRouteError();
   const status = isRouteErrorResponse(error) ? error.status : 500;
   const message = isRouteErrorResponse(error)
@@ -73,7 +79,7 @@ export function ErrorBoundary() {
       <p className="font-mono text-5xl font-semibold tracking-tight">{status}</p>
       <p className="text-muted-foreground max-w-md text-sm break-words">{message}</p>
       <a href="/" className="text-primary text-sm underline underline-offset-4">
-        Back to sessions
+        {t("common.backToSessions", undefined, locale)}
       </a>
     </main>
   );

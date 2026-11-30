@@ -1,4 +1,5 @@
 import { Check, Monitor, Moon, Palette, Sun } from "lucide-react";
+import { useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -11,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { THEMES, type Theme, type ThemeName, themeInfo, useTheme } from "@/hooks/use-theme";
+import { type MessageKey, t, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export interface ThemePickerProps {
@@ -21,11 +23,44 @@ export interface ThemePickerProps {
   hideMode?: boolean;
 }
 
-const MODES: { value: Theme; label: string; icon: typeof Sun }[] = [
-  { value: "system", label: "System", icon: Monitor },
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
+const MODES: { value: Theme; key: MessageKey; icon: typeof Sun }[] = [
+  { value: "system", key: "settings.theme.system", icon: Monitor },
+  { value: "light", key: "settings.theme.light", icon: Sun },
+  { value: "dark", key: "settings.theme.dark", icon: Moon },
 ];
+
+/** Display-name key of every color scheme (the scheme ids themselves never change). */
+const THEME_NAME_KEYS: Record<ThemeName, MessageKey> = {
+  neutral: "settings.theme.name.neutral",
+  light: "settings.theme.name.light",
+  dark: "settings.theme.name.dark",
+  mist: "settings.theme.name.mist",
+  rose: "settings.theme.name.rose",
+  pine: "settings.theme.name.pine",
+  sand: "settings.theme.name.sand",
+  slate: "settings.theme.name.slate",
+  dusk: "settings.theme.name.dusk",
+  lilac: "settings.theme.name.lilac",
+  ember: "settings.theme.name.ember",
+  "contrast-light": "settings.theme.name.contrastLight",
+  "contrast-dark": "settings.theme.name.contrastDark",
+  zenburn: "settings.theme.name.zenburn",
+};
+
+const MODE_KEYS: Record<Theme, MessageKey> = {
+  system: "settings.theme.system",
+  light: "settings.theme.light",
+  dark: "settings.theme.dark",
+};
+
+/** Reactive translator bound to the current locale; re-renders the caller on change. */
+function useT() {
+  const [locale] = useLocale();
+  return useCallback(
+    (key: MessageKey, params?: Record<string, string | number>) => t(key, params, locale),
+    [locale],
+  );
+}
 
 /** Four-dot swatch preview of a color scheme (page, panel, brand, text). */
 export function ThemeSwatch({ name, className }: { name: ThemeName; className?: string }) {
@@ -52,8 +87,10 @@ export function ThemeSwatch({ name, className }: { name: ThemeName; className?: 
  * The preference is per browser (localStorage) and applied by `useTheme`.
  */
 export function ThemePicker({ className, compact = false, hideMode = false }: ThemePickerProps) {
+  const T = useT();
   const { theme, name, dark, setTheme, setName } = useTheme();
   const current = themeInfo(name);
+  const label = T(THEME_NAME_KEYS[name]);
   const ModeIcon = MODES.find((mode) => mode.value === theme)?.icon ?? Monitor;
 
   return (
@@ -63,15 +100,21 @@ export function ThemePicker({ className, compact = false, hideMode = false }: Th
           variant="outline"
           size={compact ? "icon-sm" : "sm"}
           className={cn(!compact && "gap-2", className)}
-          aria-label={`Theme: ${current.label}${name === "neutral" ? ` (${theme})` : ""}`}
-          title="Theme"
+          aria-label={T("settings.theme.label", {
+            name: label,
+            mode:
+              name === "neutral"
+                ? T("settings.theme.modeSuffix", { mode: T(MODE_KEYS[theme]) })
+                : "",
+          })}
+          title={T("common.theme")}
         >
           {compact ? (
             <Palette className="size-4" />
           ) : (
             <>
               <ThemeSwatch name={name} />
-              <span className="truncate">{current.label}</span>
+              <span className="truncate">{label}</span>
               {name === "neutral" ? (
                 <ModeIcon className="text-muted-foreground size-3.5" />
               ) : (
@@ -85,7 +128,7 @@ export function ThemePicker({ className, compact = false, hideMode = false }: Th
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64 p-2">
         <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
-          Color scheme
+          {T("settings.theme.colorScheme")}
         </DropdownMenuLabel>
         <DropdownMenuRadioGroup
           value={name}
@@ -98,12 +141,14 @@ export function ThemePicker({ className, compact = false, hideMode = false }: Th
                 key={scheme.name}
                 value={scheme.name}
                 className="gap-2.5 py-1.5 pl-2"
-                aria-label={scheme.label}
+                aria-label={T(THEME_NAME_KEYS[scheme.name])}
               >
                 <ThemeSwatch name={scheme.name} />
-                <span className="flex-1 truncate">{scheme.label}</span>
+                <span className="flex-1 truncate">{T(THEME_NAME_KEYS[scheme.name])}</span>
                 {scheme.scheme === "auto" ? (
-                  <span className="text-muted-foreground text-[10px]">auto</span>
+                  <span className="text-muted-foreground text-[10px]">
+                    {T("settings.theme.auto")}
+                  </span>
                 ) : scheme.scheme === "dark" ? (
                   <Moon className="text-muted-foreground size-3" />
                 ) : (
@@ -118,7 +163,8 @@ export function ThemePicker({ className, compact = false, hideMode = false }: Th
           <>
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
-              Mode{theme !== "system" ? "" : " · follows this device"}
+              {T("settings.theme.mode")}
+              {theme !== "system" ? "" : T("settings.theme.modeFollows")}
             </DropdownMenuLabel>
             <DropdownMenuRadioGroup
               value={theme}
@@ -131,9 +177,11 @@ export function ThemePicker({ className, compact = false, hideMode = false }: Th
                   className="gap-2 py-1.5 pl-2"
                 >
                   <mode.icon className="size-4" />
-                  <span className="flex-1">{mode.label}</span>
+                  <span className="flex-1">{T(mode.key)}</span>
                   {name !== "neutral" && (
-                    <span className="text-muted-foreground text-[10px]">neutral only</span>
+                    <span className="text-muted-foreground text-[10px]">
+                      {T("settings.theme.neutralOnly")}
+                    </span>
                   )}
                 </DropdownMenuRadioItem>
               ))}
@@ -143,8 +191,10 @@ export function ThemePicker({ className, compact = false, hideMode = false }: Th
         <DropdownMenuSeparator />
         <div className="text-muted-foreground px-2 py-1 text-[11px] leading-4">
           {name === "neutral"
-            ? `Neutral uses the ${theme === "system" ? (dark ? "dark" : "light") : theme} palette; other schemes have a fixed mode.`
-            : "Fixed schemes ignore the mode. Pick Neutral to use light/dark/system."}
+            ? T("settings.theme.neutralHint", {
+                mode: T(MODE_KEYS[theme === "system" ? (dark ? "dark" : "light") : theme]),
+              })
+            : T("settings.theme.fixedHint")}
         </div>
         <DropdownMenuItem
           className="text-muted-foreground mt-1 text-xs"
@@ -153,7 +203,7 @@ export function ThemePicker({ className, compact = false, hideMode = false }: Th
             setTheme("system");
           }}
         >
-          Reset to default
+          {T("settings.theme.resetToDefault")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

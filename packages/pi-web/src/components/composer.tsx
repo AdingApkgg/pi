@@ -32,6 +32,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { branchApi } from "@/lib/api-branch";
 import { useBranchStore } from "@/lib/branch-store";
+import { formatNumber, t, useLocale } from "@/lib/i18n";
 import { readStored, removeStored, writeStored } from "@/lib/local-storage";
 import { useSessionStore } from "@/lib/session-store";
 import { cn } from "@/lib/utils";
@@ -76,6 +77,7 @@ interface MentionOption {
 /** Message composer: slash/file/session mentions, images, `!` shell mode, drafts, steer/queue. */
 export function Composer(props: ComposerProps) {
   const { sessionId, cwd, initialMessage, onModelChange, onSent } = props;
+  const [locale] = useLocale();
   const state = useSessionStore(sessionId)((s) => s.state);
   const isStreaming = useSessionStore(sessionId)((s) => s.isStreaming);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -261,7 +263,7 @@ export function Composer(props: ComposerProps) {
     setReferences((list) => {
       if (list.some((r) => r.id === session.id)) return list;
       if (list.length >= MAX_REFERENCES) {
-        toast.warning(`At most ${MAX_REFERENCES} session references per message`);
+        toast.warning(t("session.composer.maxReferences", { max: MAX_REFERENCES }, locale));
         return list;
       }
       return [
@@ -276,12 +278,20 @@ export function Composer(props: ComposerProps) {
     for (const file of Array.from(list)) {
       if (!file.type.startsWith("image/")) continue;
       if (next.length >= MAX_IMAGES) {
-        toast.warning(`At most ${MAX_IMAGES} images per message`);
+        toast.warning(t("session.composer.maxImages", { max: MAX_IMAGES }, locale));
         break;
       }
       if (file.size > MAX_IMAGE_BYTES) {
         toast.error(
-          `${file.name} is too large (${Math.round(file.size / 1024 / 1024)} MB, max ${MAX_IMAGE_BYTES / 1024 / 1024} MB)`,
+          t(
+            "session.composer.imageTooLarge",
+            {
+              name: file.name,
+              size: Math.round(file.size / 1024 / 1024),
+              max: MAX_IMAGE_BYTES / 1024 / 1024,
+            },
+            locale,
+          ),
         );
         continue;
       }
@@ -329,7 +339,8 @@ export function Composer(props: ComposerProps) {
         message: body,
         images: images.length ? images : undefined,
       });
-      if (!response.ok) throw new Error(response.error ?? "Send failed");
+      if (!response.ok)
+        throw new Error(response.error ?? t("session.composer.sendFailed", undefined, locale));
       clearComposer();
       onSent?.();
     } catch (error) {
@@ -381,8 +392,9 @@ export function Composer(props: ComposerProps) {
   const compact = async () => {
     try {
       const response = await api.agent.command(sessionId, { type: "compact" });
-      if (!response.ok) throw new Error(response.error ?? "Compact failed");
-      toast.success("Compaction finished");
+      if (!response.ok)
+        throw new Error(response.error ?? t("session.composer.compactFailed", undefined, locale));
+      toast.success(t("session.composer.compactionFinished", undefined, locale));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
@@ -414,13 +426,13 @@ export function Composer(props: ComposerProps) {
           <div className="mb-2 flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs">
             <GitBranch className="size-3.5 shrink-0" />
             <span className="min-w-0 flex-1">
-              Editing from here — sending starts a new branch at this message.
+              {t("session.composer.editHint", undefined, locale)}
             </span>
             <button
               type="button"
               className="text-muted-foreground hover:text-foreground"
               onClick={() => setEditHint(false)}
-              aria-label="Dismiss edit hint"
+              aria-label={t("session.composer.dismissEditHint", undefined, locale)}
             >
               <X className="size-3.5" />
             </button>
@@ -451,7 +463,11 @@ export function Composer(props: ComposerProps) {
                     onClick={() =>
                       setReferences((list) => list.filter((r) => r.id !== reference.id))
                     }
-                    aria-label={`Remove reference ${reference.title}`}
+                    aria-label={t(
+                      "session.composer.removeReference",
+                      { title: reference.title },
+                      locale,
+                    )}
                   >
                     <X className="size-3" />
                   </button>
@@ -479,17 +495,17 @@ export function Composer(props: ComposerProps) {
               }}
               placeholder={
                 shell
-                  ? "Shell command…"
+                  ? t("session.composer.shellPlaceholder", undefined, locale)
                   : isStreaming
-                    ? "Steer or queue a message…"
-                    : "Message the agent…  (/ commands, @ files, # sessions, ! shell)"
+                    ? t("session.composer.steerOrQueuePlaceholder", undefined, locale)
+                    : t("session.composer.placeholder", undefined, locale)
               }
               className={cn(
                 "max-h-80 min-h-[52px] resize-none border-0 bg-transparent px-4 py-3 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent",
                 shell && "font-mono text-xs",
               )}
               rows={2}
-              aria-label="Message"
+              aria-label={t("session.composer.message", undefined, locale)}
             />
             {mention && mentionOptions.length > 0 && (
               <div className="bg-popover text-popover-foreground absolute bottom-full left-3 z-20 mb-2 max-h-72 w-[min(32rem,calc(100%-1.5rem))] overflow-y-auto rounded-lg border p-1 shadow-md">
@@ -530,8 +546,8 @@ export function Composer(props: ComposerProps) {
                 };
                 input.click();
               }}
-              aria-label="Attach image"
-              title="Attach image"
+              aria-label={t("session.composer.attachImage", undefined, locale)}
+              title={t("session.composer.attachImage", undefined, locale)}
             >
               <ImagePlus className="size-4" />
             </Button>
@@ -557,14 +573,18 @@ export function Composer(props: ComposerProps) {
                         mode === modeValue ? "bg-background shadow-sm" : "text-muted-foreground",
                       )}
                     >
-                      {modeValue === "steer" ? "Steer" : "Queue"}
+                      {t(
+                        modeValue === "steer" ? "session.composer.steer" : "session.composer.queue",
+                        undefined,
+                        locale,
+                      )}
                     </button>
                   ))}
                 </div>
               )}
               {(bashRunning || bashPending) && (
                 <Badge variant="secondary" className="mr-1 gap-1 font-normal">
-                  <Terminal className="size-3" /> running
+                  <Terminal className="size-3" /> {t("session.composer.running", undefined, locale)}
                 </Badge>
               )}
               {usage && (
@@ -575,20 +595,32 @@ export function Composer(props: ComposerProps) {
                       ? "bg-destructive/15 text-destructive"
                       : "text-muted-foreground",
                   )}
-                  title={`${usage.tokens.toLocaleString()} / ${usage.contextWindow.toLocaleString()} tokens`}
+                  title={t(
+                    "session.composer.usageTitle",
+                    {
+                      used: formatNumber(usage.tokens, locale),
+                      limit: formatNumber(usage.contextWindow, locale),
+                    },
+                    locale,
+                  )}
                 >
                   {Math.round(usage.percent)}%
                 </span>
               )}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="size-8" aria-label="More actions">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    aria-label={t("session.composer.moreActions", undefined, locale)}
+                  >
                     <Brain className="size-4" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
                   <DropdownMenuItem onClick={compact}>
-                    <Scissors /> Compact context
+                    <Scissors /> {t("session.composer.compactContext", undefined, locale)}
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -597,7 +629,7 @@ export function Composer(props: ComposerProps) {
                   size="icon"
                   className="size-9 rounded-full"
                   onClick={stop}
-                  aria-label="Stop"
+                  aria-label={t("session.composer.stop", undefined, locale)}
                 >
                   <Square className="size-4 fill-current" />
                 </Button>
@@ -607,8 +639,16 @@ export function Composer(props: ComposerProps) {
                   className="size-9 rounded-full"
                   onClick={send}
                   disabled={sending || (!value.trim() && attachments.length === 0)}
-                  aria-label={shell ? "Run shell command" : "Send"}
-                  title={shell ? "Run in shell" : "Send"}
+                  aria-label={t(
+                    shell ? "session.composer.runShellCommand" : "session.composer.send",
+                    undefined,
+                    locale,
+                  )}
+                  title={t(
+                    shell ? "session.composer.runInShell" : "session.composer.send",
+                    undefined,
+                    locale,
+                  )}
                 >
                   {sending ? (
                     <Loader2 className="size-4 animate-spin" />
@@ -624,8 +664,14 @@ export function Composer(props: ComposerProps) {
         </div>
         <p className="text-muted-foreground mt-1.5 px-1 text-[11px]">
           {shell
-            ? `Runs in the session shell${shell.excludeFromContext ? " and is excluded from the context (!! prefix)" : ""} · Enter to run`
-            : `Enter to send · Shift+Enter for a new line · !cmd runs in the shell · ${state?.cwd ?? cwd}`}
+            ? t(
+                shell.excludeFromContext
+                  ? "session.composer.shellFooterExcluded"
+                  : "session.composer.shellFooter",
+                undefined,
+                locale,
+              )
+            : t("session.composer.footer", { cwd: state?.cwd ?? cwd }, locale)}
         </p>
       </div>
     </div>

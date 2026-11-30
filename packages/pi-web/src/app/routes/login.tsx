@@ -13,9 +13,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { loaderFetch, serverFetch } from "@/lib/api";
+import { t, useLocale } from "@/lib/i18n";
 import type { AuthStatus } from "@/shared/types";
 
-export const meta: MetaFunction = () => [{ title: "Sign in · pi-web" }];
+export const meta: MetaFunction = () => [{ title: t("settings.login.title") }];
 
 export async function loader({ request }: LoaderFunctionArgs) {
   const url = new URL(request.url);
@@ -49,11 +50,14 @@ export async function action({ request }: ActionFunctionArgs) {
   const retry = response.headers.get("retry-after");
   const body = (await response.json().catch(() => ({}))) as { error?: string };
   return {
-    error: retry ? `Too many attempts. Retry in ${retry}s.` : (body.error ?? "Sign in failed"),
+    error: retry
+      ? t("settings.login.tooManyAttempts", { seconds: retry })
+      : (body.error ?? t("settings.login.signInFailed")),
   };
 }
 
 export default function LoginPage() {
+  const [locale] = useLocale();
   const loaderData = useLoaderData<typeof loader>();
   const actionData = useActionData<typeof action>();
   const [params] = useSearchParams();
@@ -66,11 +70,15 @@ export default function LoginPage() {
     <main className="bg-background flex min-h-dvh items-center justify-center p-4">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle className="text-xl">{setup ? "Set a password" : "Sign in"}</CardTitle>
+          <CardTitle className="text-xl">
+            {setup
+              ? t("settings.login.setupTitle", undefined, locale)
+              : t("settings.login.signIn", undefined, locale)}
+          </CardTitle>
           <CardDescription>
             {setup
-              ? "First run: choose a password for the pi-web UI. It is stored hashed in your omp agent directory."
-              : "Enter the pi-web password to continue."}
+              ? t("settings.login.setupDescription", undefined, locale)
+              : t("settings.login.description", undefined, locale)}
           </CardDescription>
         </CardHeader>
         <Form method="post" className="grid gap-4">
@@ -78,7 +86,7 @@ export default function LoginPage() {
           {setup && <input type="hidden" name="setup" value="1" />}
           <CardContent className="grid gap-4">
             <div className="grid gap-2">
-              <Label htmlFor="password">Password</Label>
+              <Label htmlFor="password">{t("settings.login.password", undefined, locale)}</Label>
               <Input
                 id="password"
                 name="password"
@@ -93,7 +101,9 @@ export default function LoginPage() {
             </div>
             {setup && (
               <div className="grid gap-2">
-                <Label htmlFor="confirm">Confirm password</Label>
+                <Label htmlFor="confirm">
+                  {t("settings.login.confirmPassword", undefined, locale)}
+                </Label>
                 <Input
                   id="confirm"
                   name="confirm"
@@ -102,7 +112,11 @@ export default function LoginPage() {
                   value={confirm}
                   onChange={(e) => setConfirm(e.target.value)}
                 />
-                {mismatch && <p className="text-destructive text-xs">Passwords do not match</p>}
+                {mismatch && (
+                  <p className="text-destructive text-xs">
+                    {t("settings.login.passwordMismatch", undefined, locale)}
+                  </p>
+                )}
               </div>
             )}
             {actionData?.error && <p className="text-destructive text-sm">{actionData.error}</p>}
@@ -112,10 +126,12 @@ export default function LoginPage() {
               to="/sessions"
               className="text-muted-foreground hover:text-foreground text-xs underline-offset-4 hover:underline"
             >
-              Continue without signing in
+              {t("settings.login.continueWithout", undefined, locale)}
             </Link>
             <Button type="submit" disabled={setup && (password.length < 8 || mismatch)}>
-              {setup ? "Create password" : "Sign in"}
+              {setup
+                ? t("settings.login.createPassword", undefined, locale)
+                : t("settings.login.signIn", undefined, locale)}
             </Button>
           </CardFooter>
         </Form>

@@ -1,3 +1,4 @@
+import { getLocale, type Locale, t } from "@/lib/i18n";
 import type {
   AgentMessage,
   AssistantMessage,
@@ -35,6 +36,8 @@ export interface SessionExportInput {
 export interface SessionExportOptions {
   /** Rendered into the header (defaults to the current date). */
   generatedAt?: Date;
+  /** Locale for the fixed labels and `<html lang>` (defaults to `getLocale()`). */
+  locale?: Locale;
 }
 
 const EXPORT_CSS = `
@@ -73,18 +76,30 @@ export function renderSessionHtml(
   options: SessionExportOptions = {},
 ): string {
   const { session, messages } = input;
+  const locale = options.locale ?? getLocale();
   const generated = options.generatedAt ?? new Date();
-  const title = `${session.name || session.id} — pi-web export`;
+  const title = t("session.export.title", { name: session.name || session.id }, locale);
   const stats = input.stats;
   const statLine = stats
-    ? `${stats.turns} turns · ${messages.length} messages · ${formatCount(stats.inputTokens)} in / ${formatCount(stats.outputTokens)} out tokens · ${formatCount(stats.cacheReadTokens)} cache read · ${stats.cost > 0 ? `$${stats.cost.toFixed(4)}` : "$0"}`
-    : `${messages.length} messages`;
+    ? t(
+        "session.export.statsLine",
+        {
+          turns: stats.turns,
+          messages: messages.length,
+          input: formatCount(stats.inputTokens),
+          output: formatCount(stats.outputTokens),
+          cacheRead: formatCount(stats.cacheReadTokens),
+          cost: stats.cost > 0 ? `$${stats.cost.toFixed(4)}` : "$0",
+        },
+        locale,
+      )
+    : t("session.export.messagesCount", { count: messages.length }, locale);
   const body = messages
-    .map((message, index) => renderMessage(message, index))
+    .map((message, index) => renderMessage(message, index, locale))
     .filter(Boolean)
     .join("\n");
   return `<!doctype html>
-<html lang="en">
+<html lang="${locale.toLowerCase()}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -94,21 +109,21 @@ export function renderSessionHtml(
 <body>
 <header>
 <h1>${escapeHtml(session.name || session.id)}</h1>
-<p>Project: <span class="mono">${escapeHtml(session.cwd)}</span></p>
-<p>Session <span class="mono">${escapeHtml(session.id)}</span>${input.model ? ` · model ${escapeHtml(input.model)}` : ""}</p>
+<p>${escapeHtml(t("session.export.project", undefined, locale))}<span class="mono">${escapeHtml(session.cwd)}</span></p>
+<p>${escapeHtml(t("session.export.session", undefined, locale))} <span class="mono">${escapeHtml(session.id)}</span>${input.model ? ` · ${escapeHtml(t("session.export.model", { model: input.model }, locale))}` : ""}</p>
 <p>${escapeHtml(statLine)}</p>
-<p>Exported ${escapeHtml(generated.toISOString())}</p>
+<p>${escapeHtml(t("session.export.exported", { date: generated.toISOString() }, locale))}</p>
 </header>
 <main>
 ${body}
 </main>
-<footer>Exported from pi-web</footer>
+<footer>${escapeHtml(t("session.export.footer", undefined, locale))}</footer>
 </body>
 </html>
 `;
 }
 
-function renderMessage(message: AgentMessage, index: number): string {
+function renderMessage(message: AgentMessage, index: number, locale: Locale): string {
   switch (message.role) {
     case "user": {
       const blocks =
@@ -120,34 +135,49 @@ function renderMessage(message: AgentMessage, index: number): string {
         .filter((block) => block.type === "text")
         .map((block) => markdownToHtml(block.text))
         .join("\n\n");
+      const alt = escapeHtml(t("session.transcript.attachmentAlt", undefined, locale));
       const imgs = images
         .map(
           (image) =>
-            `<img alt="attachment" src="data:${escapeHtml(image.mimeType)};base64,${image.data}">`,
+            // i18n-ignore technical badge, brand or template HTML
+            `<img alt="${alt}" src="data:${escapeHtml(image.mimeType)};base64,${image.data}">`,
         )
         .join("");
       return `<section class="turn user"><div class="bubble user">${text}${imgs}</div></section>`;
     }
     case "assistant":
-      return renderAssistant(message, index);
-    case "toolResult":
-      return `<details><summary>Tool result${message.toolName ? ` · ${escapeHtml(message.toolName)}` : ""}${message.isError ? ' <span class="badge fail">error</span>' : ""}</summary>${renderContentBlocks(message.content)}</details>`;
+      return renderAssistant(message, index, locale);
+    case "toolResult": {
+      const errorBadge = message.isError
+        ? ` <span class="badge fail">${escapeHtml(t("session.status.error", undefined, locale))}</span>`
+        : "";
+      return `<details><summary>${escapeHtml(t("session.export.toolResult", undefined, locale))}${message.toolName ? ` · ${escapeHtml(message.toolName)}` : ""}${errorBadge}</summary>${renderContentBlocks(message.content, locale)}</details>`;
+    }
     case "bashExecution":
     case "pythonExecution": {
       const label = message.role === "bashExecution" ? "$" : ">>>";
       const cmd = message.command ?? message.code ?? "";
-      const badge = exitBadge(message.exitCode, message.cancelled);
-      return `<details${message.exitCode ? " open" : ""}><summary>${label} ${escapeHtml(firstLine(cmd))}${badge}</summary><pre>${escapeHtml(cmd)}</pre><pre>${escapeHtml(message.output || "(no output)")}</pre></details>`;
+      const badge = exitBadge(message.exitCode, message.cancelled, locale);
+      const output = message.output || t("session.status.noOutput", undefined, locale);
+      return `<details${message.exitCode ? " open" : ""}><summary>${label} ${escapeHtml(firstLine(cmd))}${badge}</summary><pre>${escapeHtml(cmd)}</pre><pre>${escapeHtml(output)}</pre></details>`;
     }
     case "compactionSummary":
     case "branchSummary":
-      return `<details><summary>${message.role === "compactionSummary" ? "Context compaction" : "Branch summary"}</summary><div class="text">${escapeHtml(message.summary)}</div></details>`;
+      return `<details><summary>${escapeHtml(
+        t(
+          message.role === "compactionSummary"
+            ? "session.export.contextCompaction"
+            : "session.transcript.branchSummary",
+          undefined,
+          locale,
+        ),
+      )}</summary><div class="text">${escapeHtml(message.summary)}</div></details>`;
     default:
       return `<details><summary>${escapeHtml(message.role)}</summary><pre>${escapeHtml(JSON.stringify(message, null, 2))}</pre></details>`;
   }
 }
 
-function renderAssistant(message: AssistantMessage, index: number): string {
+function renderAssistant(message: AssistantMessage, index: number, locale: Locale): string {
   const parts: string[] = [];
   let thinking = "";
   for (const block of message.content) {
@@ -160,12 +190,13 @@ function renderAssistant(message: AssistantMessage, index: number): string {
         break;
       case "toolCall":
         parts.push(
-          `<details><summary>Tool call · ${escapeHtml(block.name)}${block.arguments ? ` <span class="mono">${escapeHtml(truncate(JSON.stringify(block.arguments), 200))}</span>` : ""}</summary><pre>${escapeHtml(JSON.stringify(block.arguments, null, 2))}</pre></details>`,
+          `<details><summary>${escapeHtml(t("session.export.toolCall", { name: block.name }, locale))}${block.arguments ? ` <span class="mono">${escapeHtml(truncate(JSON.stringify(block.arguments), 200))}</span>` : ""}</summary><pre>${escapeHtml(JSON.stringify(block.arguments, null, 2))}</pre></details>`,
         );
         break;
       case "image":
         parts.push(
-          `<img alt="generated" src="data:${escapeHtml(block.mimeType)};base64,${block.data}">`,
+          // i18n-ignore technical badge, brand or template HTML
+          `<img alt="${escapeHtml(t("session.transcript.generatedAlt", undefined, locale))}" src="data:${escapeHtml(block.mimeType)};base64,${block.data}">`,
         );
         break;
       default:
@@ -174,7 +205,7 @@ function renderAssistant(message: AssistantMessage, index: number): string {
   }
   if (thinking) {
     parts.unshift(
-      `<details><summary>Thinking</summary><div class="text">${escapeHtml(thinking.trim())}</div></details>`,
+      `<details><summary>${escapeHtml(t("session.transcript.thinking", undefined, locale))}</summary><div class="text">${escapeHtml(thinking.trim())}</div></details>`,
     );
   }
   const meta: string[] = [];
@@ -182,18 +213,25 @@ function renderAssistant(message: AssistantMessage, index: number): string {
     const usage = message.usage;
     const cost = usage.cost?.total;
     if (usage.input || usage.output) {
-      meta.push(`${formatCount(usage.input ?? 0)} in / ${formatCount(usage.output ?? 0)} out`);
+      meta.push(
+        t(
+          "session.export.tokensInOut",
+          { input: formatCount(usage.input ?? 0), output: formatCount(usage.output ?? 0) },
+          locale,
+        ),
+      );
     }
     if (cost !== undefined) meta.push(`$${cost.toFixed(4)}`);
   }
   if (message.model) meta.push(escapeHtml(`${message.provider}/${message.model}`));
-  if (message.stopReason === "error" || message.errorMessage) meta.push("error");
+  if (message.stopReason === "error" || message.errorMessage)
+    meta.push(escapeHtml(t("session.status.error", undefined, locale)));
   const metaHtml = meta.length ? `<div class="meta">${meta.join(" · ")}</div>` : "";
   const anchor = ` id="m-${index}"`;
-  return `<section class="turn assistant"${anchor}><div class="bubble assistant">${parts.join("") || '<div class="text">(empty response)</div>'}${metaHtml}</div></section>`;
+  return `<section class="turn assistant"${anchor}><div class="bubble assistant">${parts.join("") || `<div class="text">${escapeHtml(t("session.export.emptyResponse", undefined, locale))}</div>`}${metaHtml}</div></section>`;
 }
 
-function renderContentBlocks(content: unknown): string {
+function renderContentBlocks(content: unknown, locale: Locale): string {
   if (typeof content === "string") return `<pre>${escapeHtml(content)}</pre>`;
   if (!Array.isArray(content)) return `<pre>${escapeHtml(JSON.stringify(content, null, 2))}</pre>`;
   return content
@@ -202,7 +240,9 @@ function renderContentBlocks(content: unknown): string {
         if (block.type === "text" && "text" in block)
           return `<pre>${escapeHtml(String(block.text))}</pre>`;
         if (block.type === "image" && "data" in block) {
-          return `<img alt="tool output" src="data:${escapeHtml(String(block.mimeType))};base64,${String(block.data)}">`;
+          const alt = escapeHtml(t("session.toolCard.outputAlt", undefined, locale));
+          // i18n-ignore technical badge, brand or template HTML
+          return `<img alt="${alt}" src="data:${escapeHtml(String(block.mimeType))};base64,${String(block.data)}">`;
         }
       }
       return `<pre>${escapeHtml(JSON.stringify(block, null, 2))}</pre>`;
@@ -210,8 +250,9 @@ function renderContentBlocks(content: unknown): string {
     .join("");
 }
 
-function exitBadge(exitCode: number | undefined, cancelled: boolean): string {
-  if (cancelled) return ' <span class="badge fail">cancelled</span>';
+function exitBadge(exitCode: number | undefined, cancelled: boolean, locale: Locale): string {
+  if (cancelled)
+    return ` <span class="badge fail">${escapeHtml(t("session.status.cancelled", undefined, locale))}</span>`;
   if (exitCode === undefined) return "";
   return exitCode === 0
     ? ' <span class="badge ok">exit 0</span>'
@@ -319,12 +360,16 @@ export function parentOf(nodes: readonly SessionTreeNode[], id: string): string 
 }
 
 /** Short label for a tree node: first line of its label, or a placeholder for empty branches. */
-export function treeNodeLabel(node: Pick<SessionTreeNode, "label" | "type">): string {
+export function treeNodeLabel(
+  node: Pick<SessionTreeNode, "label" | "type">,
+  locale: Locale = getLocale(),
+): string {
   const line = node.label.replace(/\s+/g, " ").trim();
   if (line) return line.length > 80 ? `${line.slice(0, 79)}…` : line;
-  if (node.type === "compaction") return "Context compaction";
-  if (node.type === "branch_summary") return "Branch summary";
-  return "(empty branch)";
+  if (node.type === "compaction") return t("session.export.contextCompaction", undefined, locale);
+  if (node.type === "branch_summary")
+    return t("session.transcript.branchSummary", undefined, locale);
+  return t("session.export.emptyBranch", undefined, locale);
 }
 
 /** Counts for the tree panel header. */
@@ -448,11 +493,12 @@ export function parseWorktreePorcelain(text: string): PorcelainWorktree[] {
 }
 
 /** Reason a branch name is rejected, or null when it is acceptable. */
-export function branchNameError(branch: string): string | null {
-  if (!branch) return "branch is required";
+export function branchNameError(branch: string, locale: Locale = getLocale()): string | null {
+  if (!branch) return t("session.export.branchRequired", undefined, locale);
   if (branch.startsWith("-") || branch.startsWith("."))
-    return "branch may not start with '-' or '.'";
-  if (!/^[A-Za-z0-9._/-]+$/.test(branch)) return `invalid branch name: ${branch}`;
+    return t("session.export.branchInvalidStart", undefined, locale);
+  const invalid = (): string => t("session.export.branchInvalid", { branch }, locale);
+  if (!/^[A-Za-z0-9._/-]+$/.test(branch)) return invalid();
   if (
     branch.includes("..") ||
     branch.includes("//") ||
@@ -460,7 +506,7 @@ export function branchNameError(branch: string): string | null {
     branch.endsWith(".") ||
     branch.endsWith(".lock")
   )
-    return `invalid branch name: ${branch}`;
+    return invalid();
   return null;
 }
 

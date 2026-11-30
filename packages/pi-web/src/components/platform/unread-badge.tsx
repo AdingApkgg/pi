@@ -1,3 +1,4 @@
+import { t, useLocale } from "@/lib/i18n";
 import { useUnreadStore } from "@/lib/unread-store";
 import { cn } from "@/lib/utils";
 
@@ -13,6 +14,7 @@ export interface UnreadBadgeProps {
  */
 export function UnreadBadge({ sessionId, className }: UnreadBadgeProps) {
   const count = useUnreadStore((state) => state.unread[sessionId] ?? 0);
+  const [locale] = useLocale();
   if (count <= 0) return null;
   const label = count > 99 ? "99+" : String(count);
   return (
@@ -21,10 +23,19 @@ export function UnreadBadge({ sessionId, className }: UnreadBadgeProps) {
         "bg-primary text-primary-foreground inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] leading-none font-semibold tabular-nums",
         className,
       )}
-      title={`${count} new event${count === 1 ? "" : "s"}`}
+      title={
+        count === 1
+          ? t("session.unread.one", { count }, locale)
+          : t("session.unread.many", { count }, locale)
+      }
     >
       {label}
-      <span className="sr-only"> new event{count === 1 ? "" : "s"}</span>
+      <span className="sr-only">
+        {" "}
+        {count === 1
+          ? t("session.unread.srOne", undefined, locale)
+          : t("session.unread.srMany", undefined, locale)}
+      </span>
     </span>
   );
 }

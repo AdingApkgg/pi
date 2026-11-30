@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { formatCost, formatCount } from "@/components/branch/branch-utils";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { t, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { AgentState, SessionDetail } from "@/shared/types";
 
@@ -24,6 +25,7 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 /** Compact session statistics: counts, tokens, cost and context usage. */
 export function StatsPopover({ detail, state, className }: StatsPopoverProps) {
+  const [locale] = useLocale();
   const toolCalls = useMemo(
     () =>
       detail.context.messages.reduce(
@@ -45,40 +47,60 @@ export function StatsPopover({ detail, state, className }: StatsPopoverProps) {
           variant="ghost"
           size="sm"
           className={cn("h-7 gap-1.5 px-2 text-xs", className)}
-          aria-label="Session statistics"
-          title="Session statistics"
+          aria-label={t("session.stats.trigger", undefined, locale)}
+          title={t("session.stats.trigger", undefined, locale)}
         >
           <Activity className="size-3.5" />
-          {formatCount(stats.totalTokens)} tok
+          {t("session.stats.tok", { count: formatCount(stats.totalTokens) }, locale)}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 p-0">
         <div className="border-b px-3 py-2">
-          <p className="text-sm font-medium">Session stats</p>
+          <p className="text-sm font-medium">{t("session.stats.heading", undefined, locale)}</p>
           <p className="text-muted-foreground text-[11px]">
             {detail.context.model
               ? `${detail.context.model.provider}/${detail.context.model.id}`
-              : "No model"}
+              : t("session.stats.noModel", undefined, locale)}
           </p>
         </div>
         <dl className="px-3 py-2">
           <Stat
-            label="Messages"
+            label={t("session.stats.messages", undefined, locale)}
             value={String(detail.session.messageCount || detail.context.messages.length)}
           />
-          <Stat label="User turns" value={String(stats.turns)} />
-          <Stat label="Tool calls" value={String(toolCalls)} />
-          <Stat label="Tokens in" value={formatCount(stats.inputTokens)} />
-          <Stat label="Tokens out" value={formatCount(stats.outputTokens)} />
-          <Stat label="Cache read" value={formatCount(stats.cacheReadTokens)} />
-          <Stat label="Cache write" value={formatCount(stats.cacheWriteTokens)} />
-          <Stat label="Total tokens" value={formatCount(stats.totalTokens)} />
-          <Stat label="Cost" value={formatCost(stats.cost)} />
+          <Stat
+            label={t("session.stats.userTurns", undefined, locale)}
+            value={String(stats.turns)}
+          />
+          <Stat label={t("session.stats.toolCalls", undefined, locale)} value={String(toolCalls)} />
+          <Stat
+            label={t("session.stats.tokensIn", undefined, locale)}
+            value={formatCount(stats.inputTokens)}
+          />
+          <Stat
+            label={t("session.stats.tokensOut", undefined, locale)}
+            value={formatCount(stats.outputTokens)}
+          />
+          <Stat
+            label={t("session.stats.cacheRead", undefined, locale)}
+            value={formatCount(stats.cacheReadTokens)}
+          />
+          <Stat
+            label={t("session.stats.cacheWrite", undefined, locale)}
+            value={formatCount(stats.cacheWriteTokens)}
+          />
+          <Stat
+            label={t("session.stats.totalTokens", undefined, locale)}
+            value={formatCount(stats.totalTokens)}
+          />
+          <Stat label={t("common.cost", undefined, locale)} value={formatCost(stats.cost)} />
         </dl>
         {usage && (
           <div className="border-t px-3 py-2">
             <div className="flex items-baseline justify-between text-xs">
-              <span className="text-muted-foreground">Context</span>
+              <span className="text-muted-foreground">
+                {t("session.stats.context", undefined, locale)}
+              </span>
               <span className="tabular-nums">
                 {formatCount(usage.tokens)} / {formatCount(usage.contextWindow)} ·{" "}
                 {percent?.toFixed(0)}%

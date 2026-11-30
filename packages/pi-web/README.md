@@ -32,12 +32,16 @@ pi-web version
 
 ## Features
 
-- **Sessions** — list, search, rename, pin, archive, fork and delete sessions across all projects; sessions created here land in omp's regular `sessions/` directory and open in the TUI too.
-- **Chat** — streamed transcript with tool-call cards (diffs for `edit`, images, bash output), collapsible thinking blocks, token/cost footers, older-history paging, `/slash` commands and `@file` mentions in the composer, image attachments, steer / follow-up queues, abort, compact, model and thinking-level picker.
-- **Extension UI** — `ask`/`select`/`confirm`/`input`/`editor`/`form` requests from tools and extensions render as dialogs in the browser.
+- **Sessions** — list, search, rename, pin, archive, fork and delete sessions across all projects; sessions created here land in omp's regular `sessions/` directory and open in the TUI too. Session tree navigator with fork / "edit from here", subagent strip, git worktree switcher, HTML export, per-session statistics.
+- **Chat** — streamed transcript with tool-call cards (diffs for `edit`, images, bash output), collapsible thinking blocks, token/cost footers, older-history paging, minimap, `/slash` commands, `@file` mentions, `#session` references and `!shell` commands in the composer, image attachments, steer / follow-up queues, abort, compact, model and thinking-level picker.
+- **Extension UI** — `ask`/`select`/`confirm`/`input`/`editor`/`form` requests from tools and extensions render as dialogs in the browser; status bar entries, widgets and notices pushed by extensions show above the composer.
 - **Terminals** — xterm.js terminals backed by node-pty, multiple per session, resumable streams.
-- **Files & git** — directory tree, viewer/editor (markdown rendered), upload/mkdir/move/delete, git status and per-file diff.
-- **Settings** — theme, default model, steering/follow-up/interrupt modes, auto-compaction and auto-retry toggles, OAuth and API-key providers, MCP servers and skills (read-only), password change.
+- **Files & git** — directory tree with live reload, viewer/editor for text, markdown, images, SVG, PDF, DOCX, audio and video (HTTP Range), upload/mkdir/move/delete, git status and per-file diff.
+- **Models & providers** — catalog with per-model enable switches, `models.yml` editor validated by omp's own loader (with backups), model test / discovery, provider usage and effective HTTP proxy, OAuth and API-key providers.
+- **Tools** — MCP servers (user and project scope, live JSON-RPC probes), skills (install / update / ignore), npm and marketplace plugins, extension files.
+- **Platform** — 13 color schemes on top of light/dark/system, desktop notifications with an unread favicon badge, VAPID web push, installable PWA with offline shell, virtualized lists, debug panel.
+- **Languages** — English, 简体中文, 繁體中文 (auto-detected, switchable in Settings → General).
+- **Settings** — theme, default model, steering/follow-up/interrupt modes, auto-compaction and auto-retry toggles, notifications and web push, password change.
 
 ## Configuration
 
@@ -61,7 +65,8 @@ Security model: every page and API route requires either the `pi_web_session` co
 | `bun run start`                   | Run the production server (`build/server/index.js`, Bun).  |
 | `bun run typecheck`               | `bun check` for the server **and** the client tsconfig.    |
 | `bun run lint` / `bun run format` | Biome check / write.                                       |
-| `bun run test`                    | `bun test` (server tests under `test/`).                   |
+| `bun run test`                    | `bun test` (server and UI tests under `test/`).            |
+| `bun run check:i18n`              | Reports UI strings not routed through `t()`.               |
 
 ## Layout
 

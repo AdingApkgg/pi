@@ -14,7 +14,7 @@ import {
   Search,
   Star,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   excerpt,
@@ -41,6 +41,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { modelsApi } from "@/lib/api-models";
+import { formatDateTime, type MessageKey, t, useLocale } from "@/lib/i18n";
 import type { ModelInfo } from "@/shared/types";
 import type {
   DefaultModelRef,
@@ -54,21 +55,46 @@ import type {
   UsageLimitView,
 } from "@/shared/types-models";
 
-const TABS = [
-  { value: "models", label: "Models" },
-  { value: "config", label: "models.yml" },
-  { value: "usage", label: "Usage" },
-  { value: "proxy", label: "Proxy" },
+const TABS: { value: string; key: MessageKey }[] = [
+  { value: "models", key: "settings.models.title" },
+  { value: "config", key: "settings.models.configTab" },
+  { value: "usage", key: "settings.models.usageTab" },
+  { value: "proxy", key: "settings.models.proxyTab" },
 ];
+
+const LIMIT_STATUS_KEYS: Record<string, MessageKey> = {
+  exhausted: "settings.models.limitStatus.exhausted",
+  warning: "settings.models.limitStatus.warning",
+  ok: "settings.models.limitStatus.ok",
+};
+
+type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
+
+/** Reactive translator bound to the current locale; re-renders the caller on change. */
+function useT(): { T: Translate; locale: ReturnType<typeof useLocale>[0] } {
+  const [locale] = useLocale();
+  const T = useCallback(
+    (key: MessageKey, params?: Record<string, string | number>) => t(key, params, locale),
+    [locale],
+  );
+  return { T, locale };
+}
+
+/** Translates the known usage statuses; anything else from the server is shown verbatim. */
+function limitStatusLabel(status: string, T: Translate): string {
+  const key = LIMIT_STATUS_KEYS[status];
+  return key ? T(key) : status;
+}
 
 /** Full model & provider management for the Settings › Models tab. */
 export function ModelsSettings() {
+  const { T } = useT();
   return (
     <Tabs defaultValue="models">
       <TabsList className="flex h-auto w-full flex-wrap">
         {TABS.map((tab) => (
           <TabsTrigger key={tab.value} value={tab.value} className="flex-1">
-            {tab.label}
+            {T(tab.key)}
           </TabsTrigger>
         ))}
       </TabsList>
@@ -128,6 +154,7 @@ interface ModelsTabProps {
 }
 
 function ModelsTab({ onCatalog }: ModelsTabProps = {}) {
+  const { T } = useT();
   const [catalog, setCatalog] = useState<ModelsCatalog | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -203,10 +230,13 @@ function ModelsTab({ onCatalog }: ModelsTabProps = {}) {
     setDiscovering(provider);
     try {
       const result = await modelsApi.discover(provider);
-      if (result.error) toast.error(`${provider}: ${result.error}`);
-      else toast.success(`${provider}: ${result.models.length} models discovered`);
+      if (result.error) {
+        toast.error(T("settings.models.providerError", { provider, message: result.error }));
+      } else {
+        toast.success(T("settings.models.discovered", { provider, count: result.models.length }));
+      }
     } catch (caught) {
-      toast.error(`${provider}: ${errorMessage(caught)}`);
+      toast.error(T("settings.models.providerError", { provider, message: errorMessage(caught) }));
     } finally {
       setDiscovering(null);
       reload();
@@ -226,12 +256,13 @@ function ModelsTab({ onCatalog }: ModelsTabProps = {}) {
       <CardHeader className="gap-2">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex flex-col gap-1">
-            <CardTitle className="text-base">Models</CardTitle>
+            <CardTitle className="text-base">{T("settings.models.title")}</CardTitle>
             <CardDescription>
-              Every model omp can see with the server&apos;s credentials. Disabled models stay in
-              the registry but are hidden from pickers (shared with the TUI via{" "}
-              <code className="font-mono">enabledModels</code> and{" "}
-              <code className="font-mono">disabledProviders</code>).
+              {T("settings.models.description1")}
+              <code className="font-mono">enabledModels</code>
+              {T("settings.models.description2")}
+              <code className="font-mono">disabledProviders</code>
+              {T("settings.models.description3")}
             </CardDescription>
           </div>
           <Button
@@ -242,7 +273,7 @@ function ModelsTab({ onCatalog }: ModelsTabProps = {}) {
             className="shrink-0"
           >
             <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} aria-hidden />{" "}
-            Refresh
+            {T("common.refresh")}
           </Button>
         </div>
         <div className="relative">
@@ -254,20 +285,18 @@ function ModelsTab({ onCatalog }: ModelsTabProps = {}) {
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search by name, id, provider or api…"
-            aria-label="Search models"
+            placeholder={T("settings.models.searchPlaceholder")}
+            aria-label={T("settings.models.searchLabel")}
             className="pl-8"
           />
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         {error && <ErrorBox message={error} />}
-        {loading && !catalog && <LoadingRow label="Loading model registry…" />}
+        {loading && !catalog && <LoadingRow label={T("settings.models.loadingRegistry")} />}
         {catalog && !loading && groups.length === 0 && (
           <p className="text-muted-foreground text-sm">
-            {query
-              ? "No model matches the search."
-              : "No models available. Add a provider credential first."}
+            {query ? T("settings.models.noMatch") : T("settings.models.noModels")}
           </p>
         )}
         {!loading &&
@@ -347,6 +376,7 @@ function ProviderGroup({
   onToggleModel,
   onSetDefault,
 }: ProviderGroupProps) {
+  const { T } = useT();
   const contentId = `provider-${provider.provider.replace(/[^a-zA-Z0-9_-]/g, "_")}-models`;
   const isCustom = provider.custom === true;
   return (
@@ -369,12 +399,16 @@ function ProviderGroup({
           <Badge variant="secondary" className="tabular-nums">
             {models.length}
           </Badge>
-          {provider.disabled && <Badge variant="destructive">disabled</Badge>}
+          {provider.disabled && (
+            <Badge variant="destructive">{T("settings.models.disabledBadge")}</Badge>
+          )}
           {!provider.disabled && !provider.authenticated && (
-            <Badge variant="outline">no credentials</Badge>
+            <Badge variant="outline">{T("settings.models.noCredentials")}</Badge>
           )}
           {isCustom && <Badge variant="outline">models.yml</Badge>}
-          {provider.discoverable && <Badge variant="outline">discoverable</Badge>}
+          {provider.discoverable && (
+            <Badge variant="outline">{T("settings.models.discoverable")}</Badge>
+          )}
         </button>
         <div className="flex flex-wrap items-center gap-2">
           {provider.discoverable && (
@@ -383,8 +417,8 @@ function ProviderGroup({
               size="icon-sm"
               onClick={onDiscover}
               disabled={discovering}
-              title="Discover models"
-              aria-label={`Discover models for ${provider.provider}`}
+              title={T("settings.models.discoverModels")}
+              aria-label={T("settings.models.discoverModelsFor", { provider: provider.provider })}
             >
               <CloudDownload
                 className={discovering ? "size-4 animate-pulse" : "size-4"}
@@ -397,7 +431,12 @@ function ProviderGroup({
             checked={!provider.disabled}
             disabled={busy.has(`provider:${provider.provider}`)}
             onCheckedChange={(checked) => onToggleProvider(!checked)}
-            aria-label={`${provider.disabled ? "Enable" : "Disable"} provider ${provider.provider}`}
+            aria-label={T(
+              provider.disabled
+                ? "settings.models.enableProvider"
+                : "settings.models.disableProvider",
+              { provider: provider.provider },
+            )}
           />
         </div>
       </div>
@@ -412,7 +451,9 @@ function ProviderGroup({
             </p>
           )}
           {provider.discovery?.error && !provider.disabled && (
-            <p className="text-muted-foreground text-xs">Discovery: {provider.discovery.error}</p>
+            <p className="text-muted-foreground text-xs">
+              {T("settings.models.discoveryError", { message: provider.discovery.error })}
+            </p>
           )}
           {models.map((model) => (
             <ModelRow
@@ -441,19 +482,20 @@ function DisabledProviderRow({
   provider: ProviderInfo;
   onToggle: (provider: ProviderInfo, disabled: boolean) => void;
 }) {
+  const { T } = useT();
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed px-3 py-2">
       <span className="font-mono text-sm">{provider.provider}</span>
-      <Badge variant="destructive">disabled</Badge>
+      <Badge variant="destructive">{T("settings.models.disabledBadge")}</Badge>
       <span className="text-muted-foreground text-xs">
-        Its models are hidden from pickers until re-enabled.
+        {T("settings.models.hiddenUntilReenabled")}
       </span>
       <Switch
         size="sm"
         className="ml-auto"
         checked={false}
         onCheckedChange={(checked) => onToggle(provider, !checked)}
-        aria-label={`Enable provider ${provider.provider}`}
+        aria-label={T("settings.models.enableProvider", { provider: provider.provider })}
       />
     </div>
   );
@@ -478,6 +520,7 @@ function ModelRow({
   onToggleEnabled,
   onSetDefault,
 }: ModelRowProps) {
+  const { T, locale } = useT();
   const ref = modelRef(model.provider, model.id);
   const levels = model.thinkingLevels;
   const preferredLevel = levels.includes("medium") ? "medium" : (levels[0] ?? "");
@@ -519,29 +562,39 @@ function ModelRow({
           checked={enabled}
           disabled={busy}
           onCheckedChange={onToggleEnabled}
-          aria-label={`Enable ${ref}`}
+          aria-label={T("settings.models.enableModel", { ref })}
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="truncate text-sm font-medium">{model.name}</span>
             {isDefault && (
               <Badge variant="default" className="gap-1">
-                <Star className="size-3" aria-hidden /> default
+                <Star className="size-3" aria-hidden /> {T("settings.models.defaultBadge")}
                 {defaultThinkingLevel ? ` · ${defaultThinkingLevel}` : ""}
               </Badge>
             )}
-            {model.reasoning && <Badge variant="secondary">reasoning</Badge>}
-            {model.input.includes("image") && <Badge variant="outline">vision</Badge>}
+            {model.reasoning && <Badge variant="secondary">{T("settings.models.reasoning")}</Badge>}
+            {model.input.includes("image") && (
+              <Badge variant="outline">{T("settings.models.vision")}</Badge>
+            )}
             <Badge variant="ghost" className="font-mono text-[10px]">
               {model.api}
             </Badge>
           </div>
           <div className="text-muted-foreground break-all font-mono text-xs">{ref}</div>
           <div className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-0.5 text-xs tabular-nums">
-            <span title="Context window">ctx {formatTokens(model.contextWindow)}</span>
-            <span title="Maximum output tokens">max {formatTokens(model.maxTokens)}</span>
-            <span title="Input price per million tokens">in {formatCost(model.cost.input)}</span>
-            <span title="Output price per million tokens">out {formatCost(model.cost.output)}</span>
+            <span title={T("settings.models.contextWindow")}>
+              {T("settings.models.ctxShort", { value: formatTokens(model.contextWindow) })}
+            </span>
+            <span title={T("settings.models.maxOutput")}>
+              {T("settings.models.maxShort", { value: formatTokens(model.maxTokens) })}
+            </span>
+            <span title={T("settings.models.inputPrice")}>
+              {T("settings.models.inShort", { value: formatCost(model.cost.input, locale) })}
+            </span>
+            <span title={T("settings.models.outputPrice")}>
+              {T("settings.models.outShort", { value: formatCost(model.cost.output, locale) })}
+            </span>
           </div>
         </div>
       </div>
@@ -551,7 +604,7 @@ function ModelRow({
             <SelectTrigger
               size="sm"
               className="h-7 w-32 text-xs"
-              aria-label={`Thinking level for ${model.name}`}
+              aria-label={T("settings.models.thinkingLevelFor", { name: model.name })}
             >
               <SelectValue />
             </SelectTrigger>
@@ -569,22 +622,23 @@ function ModelRow({
           size="xs"
           disabled={busy || selectedIsDefault}
           onClick={() => onSetDefault(thinkingLevel || undefined)}
-          title={selectedIsDefault ? "This is the default model" : "Make this the default model"}
+          title={T(selectedIsDefault ? "settings.models.isDefault" : "settings.models.makeDefault")}
         >
-          {selectedIsDefault ? <CircleCheck aria-hidden /> : <Star aria-hidden />} Set default
+          {selectedIsDefault ? <CircleCheck aria-hidden /> : <Star aria-hidden />}{" "}
+          {T("settings.models.setDefault")}
         </Button>
         <Button
           variant="outline"
           size="xs"
           onClick={test}
           disabled={testing}
-          title="Send a tiny prompt to this model"
+          title={T("settings.models.testTooltip")}
         >
           {testing ? <LoaderCircle className="animate-spin" aria-hidden /> : <Play aria-hidden />}{" "}
-          Test
+          {T("settings.models.test")}
         </Button>
       </div>
-      {testing && <LoadingRow label="Testing (up to 30 s)…" />}
+      {testing && <LoadingRow label={T("settings.models.testing")} />}
       {result && (
         <div
           role="status"
@@ -603,9 +657,14 @@ function ModelRow({
             {result.ok ? (
               <>
                 <span>
+                  {/* i18n-ignore: unit */}
                   {result.latencyMs} ms
-                  {result.ttftMs !== null ? ` · first token ${result.ttftMs} ms` : ""}
-                  {result.usage ? ` · ${result.usage.totalTokens} tokens` : ""}
+                  {result.ttftMs !== null
+                    ? ` · ${T("settings.models.firstToken", { ms: result.ttftMs })}`
+                    : ""}
+                  {result.usage
+                    ? ` · ${T("settings.models.tokensCount", { count: result.usage.totalTokens })}`
+                    : ""}
                   {result.usage?.cost !== null && result.usage?.cost !== undefined
                     ? ` · $${result.usage.cost.toFixed(4)}`
                     : ""}
@@ -617,7 +676,7 @@ function ModelRow({
                 )}
               </>
             ) : (
-              <span>{excerpt(result.error ?? "request failed", 400)}</span>
+              <span>{excerpt(result.error ?? T("settings.models.requestFailed"), 400)}</span>
             )}
           </div>
         </div>
@@ -631,6 +690,7 @@ function ModelRow({
 /* -------------------------------------------------------------------------------------------- */
 
 function ModelsConfigTab() {
+  const { T } = useT();
   const [file, setFile] = useState<ModelsConfigFileResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -694,7 +754,9 @@ function ModelsConfigTab() {
       setBackupPath(result.backupPath);
       setFile((current) => (current ? { ...current, content: draft, exists: true } : current));
       toast.success(
-        result.backupPath ? `Saved. Previous file backed up to ${result.backupPath}` : "Saved.",
+        result.backupPath
+          ? T("settings.models.savedBackup", { path: result.backupPath })
+          : T("settings.models.saved"),
       );
     } catch (caught) {
       const message = errorMessage(caught);
@@ -716,34 +778,36 @@ function ModelsConfigTab() {
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex flex-col gap-1">
             <CardTitle className="flex items-center gap-2 text-base">
-              <FileCog className="size-4" aria-hidden /> Custom models (
-              <code className="font-mono">models.yml</code>)
+              <FileCog className="size-4" aria-hidden /> {T("settings.models.customModelsPrefix")}
+              <code className="font-mono">models.yml</code>
+              {T("settings.models.customModelsSuffix")}
             </CardTitle>
             <CardDescription>
-              Custom providers and models merged into omp&apos;s registry. Written as-is, so
-              comments and layout are kept; the format is the one described by{" "}
-              <code className="font-mono">pi --help</code> / omp docs for{" "}
-              <code className="font-mono">models.yml</code>.
+              {T("settings.models.customDescription1")}
+              <code className="font-mono">pi --help</code>
+              {T("settings.models.customDescription2")}
+              <code className="font-mono">models.yml</code>
+              {T("settings.models.customDescription3")}
             </CardDescription>
           </div>
-          {dirty && <Badge variant="secondary">unsaved changes</Badge>}
+          {dirty && <Badge variant="secondary">{T("settings.models.unsavedChanges")}</Badge>}
         </div>
         {file && (
           <p className="text-muted-foreground truncate font-mono text-xs" title={file.path}>
-            {file.exists ? file.path : `${file.path} (not created yet)`}
+            {file.exists ? file.path : T("settings.models.notCreatedYet", { path: file.path })}
           </p>
         )}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {loadError && <ErrorBox message={loadError} />}
-        {loading && <LoadingRow label="Reading models.yml…" />}
+        {loading && <LoadingRow label={T("settings.models.readingConfig")} />}
         {!loading && !loadError && (
           <>
             <Textarea
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               spellCheck={false}
-              aria-label="models.yml content"
+              aria-label={T("settings.models.contentLabel")}
               className="min-h-[360px] font-mono text-xs"
             />
             <div className="flex flex-wrap items-center gap-2">
@@ -753,7 +817,8 @@ function ModelsConfigTab() {
                 onClick={validate}
                 disabled={validating || saving}
               >
-                {validating ? <LoaderCircle className="animate-spin" aria-hidden /> : null} Validate
+                {validating ? <LoaderCircle className="animate-spin" aria-hidden /> : null}{" "}
+                {T("settings.models.validate")}
               </Button>
               <Button size="sm" onClick={save} disabled={saving || loading || loadError !== null}>
                 {saving ? (
@@ -761,7 +826,7 @@ function ModelsConfigTab() {
                 ) : (
                   <Save aria-hidden />
                 )}{" "}
-                Save
+                {T("common.save")}
               </Button>
               <Button
                 variant="ghost"
@@ -769,19 +834,20 @@ function ModelsConfigTab() {
                 onClick={() => setVersion((value) => value + 1)}
                 disabled={saving || !dirty}
               >
-                <RefreshCw aria-hidden /> Discard changes
+                <RefreshCw aria-hidden /> {T("settings.models.discardChanges")}
               </Button>
             </div>
             <ValidationSummary validation={validation} checking={validating} />
             <p className="text-muted-foreground text-xs">
-              Saving validates the file first; an invalid file is never written. The previous file
-              is copied to <code className="font-mono">models.yml.bak-&lt;timestamp&gt;</code>{" "}
-              before each save (the 5 newest backups are kept). omp reloads the registry right after
-              saving.
+              {T("settings.models.saveNote1")}
+              <code className="font-mono">models.yml.bak-&lt;timestamp&gt;</code>
+              {T("settings.models.saveNote2")}
               {backupPath && (
                 <>
                   {" "}
-                  Last backup: <code className="font-mono">{backupPath}</code>.
+                  {T("settings.models.lastBackupPrefix")}
+                  <code className="font-mono">{backupPath}</code>
+                  {T("settings.models.lastBackupSuffix")}
                 </>
               )}
             </p>
@@ -799,7 +865,8 @@ function ValidationSummary({
   validation: ModelsConfigValidation | null;
   checking: boolean;
 }) {
-  if (checking) return <LoadingRow label="Validating…" />;
+  const { T } = useT();
+  if (checking) return <LoadingRow label={T("settings.models.validating")} />;
   if (!validation) return null;
   return (
     <div className="flex flex-col gap-2 text-sm">
@@ -808,16 +875,18 @@ function ValidationSummary({
           <>
             <CircleCheck className="size-4 text-emerald-600 dark:text-emerald-400" aria-hidden />
             <span>
-              Valid
               {validation.summary
-                ? ` — ${validation.summary.providers} provider(s), ${validation.summary.models} model(s)`
-                : ""}
+                ? T("settings.models.validSummary", {
+                    providers: validation.summary.providers,
+                    models: validation.summary.models,
+                  })
+                : T("settings.models.valid")}
             </span>
           </>
         ) : (
           <>
             <CircleAlert className="size-4 text-destructive" aria-hidden />
-            <span className="text-destructive">Invalid</span>
+            <span className="text-destructive">{T("settings.models.invalid")}</span>
           </>
         )}
       </div>
@@ -838,6 +907,7 @@ function ValidationSummary({
 /* -------------------------------------------------------------------------------------------- */
 
 function UsageTab() {
+  const { T, locale } = useT();
   const [usage, setUsage] = useState<ProviderUsageResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -869,10 +939,8 @@ function UsageTab() {
     <Card>
       <CardHeader className="flex-row items-center justify-between space-y-0">
         <div className="flex flex-col gap-1">
-          <CardTitle className="text-base">Provider usage</CardTitle>
-          <CardDescription>
-            Quotas and rate limits reported by providers you are logged into (OAuth or plan APIs).
-          </CardDescription>
+          <CardTitle className="text-base">{T("settings.models.providerUsageTitle")}</CardTitle>
+          <CardDescription>{T("settings.models.providerUsageDescription")}</CardDescription>
         </div>
         <Button
           variant="outline"
@@ -882,55 +950,56 @@ function UsageTab() {
           className="shrink-0"
         >
           <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} aria-hidden />{" "}
-          Refresh
+          {T("common.refresh")}
         </Button>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {loading && <LoadingRow label="Fetching usage (cached values first)…" />}
+        {loading && <LoadingRow label={T("settings.models.fetchingUsage")} />}
         {error && <ErrorBox message={error} />}
         {!loading && usage && !usage.available && (
           <p className="text-muted-foreground text-sm">
-            Not available: none of the configured providers (
-            {usage.supportedProviders.join(", ") || "none"}) exposes a usage API. API-key providers
-            report nothing.
+            {T("settings.models.usageUnavailable1")}
+            {usage.supportedProviders.join(", ") || T("common.none")}
+            {T("settings.models.usageUnavailable2")}
           </p>
         )}
         {!loading && usage?.available && usage.reports.length === 0 && (
           <p className="text-muted-foreground text-sm">
-            No usage reports yet. Supported providers: {usage.supportedProviders.join(", ")}. Try
-            Refresh.
+            {T("settings.models.noReports", {
+              providers: usage.supportedProviders.join(", "),
+            })}
           </p>
         )}
         {usage?.reports.map((report) => (
           <section
             key={report.provider}
             className="flex flex-col gap-2"
-            aria-label={`${report.provider} usage`}
+            aria-label={T("settings.models.usageOf", { provider: report.provider })}
           >
             <div className="flex items-center gap-2">
               <Gauge className="text-muted-foreground size-4" aria-hidden />
               <span className="font-mono text-sm font-medium">{report.provider}</span>
               {report.plan && <Badge variant="secondary">{report.plan}</Badge>}
               <span className="text-muted-foreground ml-auto text-xs tabular-nums">
-                {new Date(report.fetchedAt).toLocaleString()}
+                {formatDateTime(report.fetchedAt, locale)}
               </span>
             </div>
             <div className="overflow-x-auto rounded-md border">
               <table className="w-full text-xs">
                 <thead className="bg-muted/50 text-muted-foreground text-left">
                   <tr>
-                    <th className="px-2 py-1.5 font-medium">Limit</th>
-                    <th className="px-2 py-1.5 font-medium">Window</th>
-                    <th className="px-2 py-1.5 font-medium">Used</th>
-                    <th className="px-2 py-1.5 font-medium">Progress</th>
-                    <th className="px-2 py-1.5 font-medium">Status</th>
+                    <th className="px-2 py-1.5 font-medium">{T("settings.models.limit")}</th>
+                    <th className="px-2 py-1.5 font-medium">{T("settings.models.window")}</th>
+                    <th className="px-2 py-1.5 font-medium">{T("settings.models.used")}</th>
+                    <th className="px-2 py-1.5 font-medium">{T("settings.models.progress")}</th>
+                    <th className="px-2 py-1.5 font-medium">{T("settings.models.status")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {report.limits.length === 0 && (
                     <tr>
                       <td colSpan={5} className="text-muted-foreground px-2 py-1.5">
-                        No limits reported.
+                        {T("settings.models.noLimits")}
                       </td>
                     </tr>
                   )}
@@ -952,7 +1021,7 @@ function UsageTab() {
                         )}
                         {limit.window?.resetsAt && (
                           <div className="text-muted-foreground">
-                            {new Date(limit.window.resetsAt).toLocaleString()}
+                            {formatDateTime(limit.window.resetsAt, locale)}
                           </div>
                         )}
                       </td>
@@ -962,15 +1031,22 @@ function UsageTab() {
                           ? ` / ${formatAmount(limit.limit, limit.unit)}`
                           : ""}
                         {limit.remaining !== undefined
-                          ? ` (${formatAmount(limit.remaining, limit.unit)} left)`
+                          ? T("settings.models.leftSuffix", {
+                              value: formatAmount(limit.remaining, limit.unit),
+                            })
                           : ""}
                       </td>
                       <td className="min-w-28 px-2 py-1.5">
-                        <UsageBar fraction={usedFractionOf(limit)} />
+                        <UsageBar
+                          fraction={usedFractionOf(limit)}
+                          label={T("settings.models.used")}
+                        />
                       </td>
                       <td className="px-2 py-1.5">
                         {limit.status && (
-                          <Badge variant={usageStatusVariant(limit.status)}>{limit.status}</Badge>
+                          <Badge variant={usageStatusVariant(limit.status)}>
+                            {limitStatusLabel(limit.status, T)}
+                          </Badge>
                         )}
                       </td>
                     </tr>
@@ -988,8 +1064,8 @@ function UsageTab() {
           </section>
         ))}
         {usage && usage.history.length > 0 && (
-          <section className="flex flex-col gap-1" aria-label="Recent usage history">
-            <h3 className="text-sm font-medium">Last 7 days</h3>
+          <section className="flex flex-col gap-1" aria-label={T("settings.models.recentUsage")}>
+            <h3 className="text-sm font-medium">{T("settings.models.last7Days")}</h3>
             <ul className="text-muted-foreground flex flex-col gap-0.5 text-xs">
               {usage.history
                 .slice(-20)
@@ -999,14 +1075,16 @@ function UsageTab() {
                     key={`${entry.recordedAt}-${entry.limitId}-${index}`}
                     className="flex flex-wrap gap-x-2 tabular-nums"
                   >
-                    <span>{new Date(entry.recordedAt).toLocaleString()}</span>
+                    <span>{formatDateTime(entry.recordedAt, locale)}</span>
                     <span className="font-mono">{entry.provider}</span>
                     <span>{entry.label}</span>
                     {entry.usedFraction !== undefined && (
                       <span>{Math.round(entry.usedFraction * 100)}%</span>
                     )}
                     {entry.status && (
-                      <Badge variant={usageStatusVariant(entry.status)}>{entry.status}</Badge>
+                      <Badge variant={usageStatusVariant(entry.status)}>
+                        {limitStatusLabel(entry.status, T)}
+                      </Badge>
                     )}
                   </li>
                 ))}
@@ -1048,7 +1126,7 @@ function usageStatusVariant(status: string): "default" | "secondary" | "destruct
   return "outline";
 }
 
-function UsageBar({ fraction }: { fraction: number | undefined }) {
+function UsageBar({ fraction, label }: { fraction: number | undefined; label: string }) {
   const clamped =
     fraction === undefined || !Number.isFinite(fraction)
       ? null
@@ -1060,7 +1138,7 @@ function UsageBar({ fraction }: { fraction: number | undefined }) {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={clamped === null ? undefined : Math.round(clamped * 100)}
-      aria-label="Used"
+      aria-label={label}
     >
       <div
         className={`h-full rounded-full ${clamped === null ? "" : clamped >= 0.95 ? "bg-destructive" : clamped >= 0.8 ? "bg-amber-500" : "bg-primary"}`}
@@ -1075,6 +1153,7 @@ function UsageBar({ fraction }: { fraction: number | undefined }) {
 /* -------------------------------------------------------------------------------------------- */
 
 function ProxyTab() {
+  const { T } = useT();
   const [proxy, setProxy] = useState<HttpProxyResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -1108,28 +1187,28 @@ function ProxyTab() {
     <Card>
       <CardHeader className="gap-2">
         <CardTitle className="flex items-center gap-2 text-base">
-          <Globe className="size-4" aria-hidden /> HTTP proxy
+          <Globe className="size-4" aria-hidden /> {T("settings.models.proxyTitle")}
         </CardTitle>
         <CardDescription>
-          How omp reaches model providers. Proxy settings are <strong>environment-only</strong>:
-          there is nothing to save here, change the variables in the pi-web service environment and
-          restart it.
+          {T("settings.models.proxyDescription1")}
+          <strong>{T("settings.models.proxyEnvironmentOnly")}</strong>
+          {T("settings.models.proxyDescription2")}
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {loading && <LoadingRow label="Reading environment…" />}
+        {loading && <LoadingRow label={T("settings.models.readingEnvironment")} />}
         {error && <ErrorBox message={error} />}
         {proxy && (
           <>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="flex flex-col gap-1">
-                <Label htmlFor="proxy-provider">Provider</Label>
+                <Label htmlFor="proxy-provider">{T("common.provider")}</Label>
                 <Select value={choice} onValueChange={setChoice}>
                   <SelectTrigger id="proxy-provider" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All providers (global)</SelectItem>
+                    <SelectItem value="all">{T("settings.models.allProviders")}</SelectItem>
                     {providers.map((name) => (
                       <SelectItem key={name} value={name}>
                         {name}
@@ -1139,7 +1218,7 @@ function ProxyTab() {
                 </Select>
               </div>
               <div className="flex flex-col gap-1">
-                <span className="text-sm font-medium">Effective proxy</span>
+                <span className="text-sm font-medium">{T("settings.models.effectiveProxy")}</span>
                 <div className="flex min-h-9 flex-wrap items-center gap-2 rounded-md border px-3 py-1.5 text-sm">
                   {proxy.effective.url ? (
                     <>
@@ -1150,7 +1229,7 @@ function ProxyTab() {
                     </>
                   ) : (
                     <span className="text-muted-foreground">
-                      Direct connection (no proxy configured)
+                      {T("settings.models.directConnection")}
                     </span>
                   )}
                 </div>
@@ -1161,25 +1240,31 @@ function ProxyTab() {
               <table className="w-full text-xs">
                 <thead className="bg-muted/50 text-muted-foreground text-left">
                   <tr>
-                    <th className="px-2 py-1.5 font-medium">Variable</th>
-                    <th className="px-2 py-1.5 font-medium">Value</th>
+                    <th className="px-2 py-1.5 font-medium">{T("settings.models.variable")}</th>
+                    <th className="px-2 py-1.5 font-medium">{T("settings.models.value")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr className="border-t">
                     <td className="font-mono px-2 py-1.5">NO_PROXY</td>
-                    <td className="font-mono px-2 py-1.5 break-all">{proxy.noProxy ?? "—"}</td>
+                    <td className="font-mono px-2 py-1.5 break-all">
+                      {proxy.noProxy === "<invalid>"
+                        ? T("settings.models.proxyInvalid")
+                        : (proxy.noProxy ?? "—")}
+                    </td>
                   </tr>
                   {entries.map(([key, value]) => (
                     <tr key={key} className="border-t">
                       <td className="font-mono px-2 py-1.5">{key}</td>
-                      <td className="font-mono px-2 py-1.5 break-all">{value}</td>
+                      <td className="font-mono px-2 py-1.5 break-all">
+                        {value === "<invalid>" ? T("settings.models.proxyInvalid") : value}
+                      </td>
                     </tr>
                   ))}
                   {entries.length === 0 && (
                     <tr className="border-t">
                       <td colSpan={2} className="text-muted-foreground px-2 py-1.5">
-                        No proxy variables set.
+                        {T("settings.models.noProxyVariables")}
                       </td>
                     </tr>
                   )}
@@ -1187,7 +1272,7 @@ function ProxyTab() {
               </table>
             </div>
             <p className="text-muted-foreground text-xs">
-              Credentials embedded in proxy URLs are never shown.
+              {T("settings.models.credentialsHidden")}
             </p>
           </>
         )}

@@ -1,7 +1,8 @@
 import { KeyRound, LogOut, Plug, Server, Settings2, Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AppShell, useGlobalShortcuts } from "@/components/app-shell";
+import { LocaleSwitcher } from "@/components/locale-switcher";
 import { ModelsSettings } from "@/components/models/models-settings";
 import { PushSettings } from "@/components/platform/push-settings";
 import { ThemePicker } from "@/components/platform/theme-picker";
@@ -24,6 +25,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useTheme } from "@/hooks/use-theme";
 import { api, cancelOAuthLogin, runOAuthLogin, submitLoginCode } from "@/lib/api";
+import { type MessageKey, t, useLocale } from "@/lib/i18n";
 import { useLists } from "@/lib/lists-store";
 import type {
   ApiKeyStatus,
@@ -33,21 +35,39 @@ import type {
   ServerInfo,
 } from "@/shared/types";
 
+/** Reactive translator bound to the current locale; re-renders the caller on change. */
+function useT() {
+  const [locale] = useLocale();
+  return useCallback(
+    (key: MessageKey, params?: Record<string, string | number>) => t(key, params, locale),
+    [locale],
+  );
+}
+
+/** Label key for the queue-mode select options (ids mirror omp's settings.json values). */
+const MODE_LABELS: Record<string, MessageKey> = {
+  all: "settings.general.mode.all",
+  "one-at-a-time": "settings.general.mode.oneAtATime",
+  immediate: "settings.general.mode.immediate",
+  wait: "settings.general.mode.wait",
+};
+
 export default function Component() {
   useGlobalShortcuts();
   const [tab, setTab] = useState("general");
+  const T = useT();
 
   return (
     <AppShell sidebar={<Sidebar />}>
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 overflow-y-auto p-6">
-        <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{T("common.settings")}</h1>
         <Tabs value={tab} onValueChange={setTab} className="gap-4">
           <TabsList>
-            <TabsTrigger value="general">General</TabsTrigger>
-            <TabsTrigger value="models">Models</TabsTrigger>
-            <TabsTrigger value="providers">Providers</TabsTrigger>
-            <TabsTrigger value="tools">MCP & Skills</TabsTrigger>
-            <TabsTrigger value="server">Server</TabsTrigger>
+            <TabsTrigger value="general">{T("settings.tabs.general")}</TabsTrigger>
+            <TabsTrigger value="models">{T("settings.tabs.models")}</TabsTrigger>
+            <TabsTrigger value="providers">{T("settings.tabs.providers")}</TabsTrigger>
+            <TabsTrigger value="tools">{T("settings.tabs.tools")}</TabsTrigger>
+            <TabsTrigger value="server">{T("settings.tabs.server")}</TabsTrigger>
           </TabsList>
           <TabsContent value="general">
             <GeneralPane />
@@ -71,6 +91,7 @@ export default function Component() {
 }
 
 function GeneralPane() {
+  const T = useT();
   const [settings, setSettings] = useState<GeneralSettings | null>(null);
   const [ui, setUi] = useState(useLists.getState().ui);
   const [saving, setSaving] = useState(false);
@@ -133,13 +154,13 @@ function GeneralPane() {
     const modelId = rest.join("/");
     try {
       await api.setDefaultModel(provider ?? "", modelId);
-      toast.success("Default model saved");
+      toast.success(T("settings.general.defaultModelSaved"));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
   };
 
-  if (!settings) return <p className="text-muted-foreground text-sm">Loading…</p>;
+  if (!settings) return <p className="text-muted-foreground text-sm">{T("common.loading")}</p>;
   const modeOptions = ["all", "one-at-a-time"] as const;
 
   return (
@@ -147,14 +168,15 @@ function GeneralPane() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Settings2 className="size-4" /> Appearance
+            <Settings2 className="size-4" /> {T("settings.general.title")}
           </CardTitle>
-          <CardDescription>
-            Theme applies to this browser; it is stored with the other web preferences on the
-            server.
-          </CardDescription>
+          <CardDescription>{T("settings.general.description")}</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
+          <div className="flex flex-col gap-2">
+            <Label>{T("common.language")}</Label>
+            <LocaleSwitcher className="w-full max-w-md" />
+          </div>
           <ThemePicker />
         </CardContent>
       </Card>
@@ -162,16 +184,14 @@ function GeneralPane() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Sparkles className="size-4" /> Default model
+            <Sparkles className="size-4" /> {T("settings.general.defaultModelTitle")}
           </CardTitle>
-          <CardDescription>
-            New sessions start with this model when no model is chosen explicitly.
-          </CardDescription>
+          <CardDescription>{T("settings.general.defaultModelDescription")}</CardDescription>
         </CardHeader>
         <CardContent className="flex items-center gap-4">
           <Select value={defaultModel} onValueChange={(value) => void saveDefaultModel(value)}>
             <SelectTrigger className="w-full max-w-md">
-              <SelectValue placeholder="Pick a model" />
+              <SelectValue placeholder={T("settings.general.pickModel")} />
             </SelectTrigger>
             <SelectContent className="max-h-72">
               {models.map((model) => (
@@ -190,35 +210,33 @@ function GeneralPane() {
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Queue behavior</CardTitle>
-          <CardDescription>
-            Mirrors omp's settings.json keys and applies to every session started from the web.
-          </CardDescription>
+          <CardTitle className="text-base">{T("settings.general.queueTitle")}</CardTitle>
+          <CardDescription>{T("settings.general.queueDescription")}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <ModeRow
-            label="Steering mode"
+            label={T("settings.general.steeringMode")}
             value={settings.steeringMode}
             options={modeOptions}
             onChange={(value) => patch({ steeringMode: value })}
           />
           <ModeRow
-            label="Follow-up mode"
+            label={T("settings.general.followUpMode")}
             value={settings.followUpMode}
             options={modeOptions}
             onChange={(value) => patch({ followUpMode: value })}
           />
           <ModeRow
-            label="Interrupt mode"
+            label={T("settings.general.interruptMode")}
             value={settings.interruptMode}
             options={["immediate", "wait"] as const}
             onChange={(value) => patch({ interruptMode: value })}
           />
           <div className="flex flex-col gap-2">
-            <Label>Default thinking level</Label>
+            <Label>{T("settings.general.defaultThinkingLevel")}</Label>
             <Input
               value={settings.defaultThinkingLevel ?? ""}
-              placeholder="auto"
+              placeholder="auto" // i18n-ignore example
               className="w-40"
               onChange={(e) =>
                 setSettings({ ...settings, defaultThinkingLevel: e.target.value || null })
@@ -227,23 +245,26 @@ function GeneralPane() {
             />
           </div>
           <ToggleRow
-            label="Auto compaction"
+            id="auto-compaction"
+            label={T("settings.general.autoCompaction")}
             checked={settings.autoCompaction}
             onChange={(value) => patch({ autoCompaction: value })}
           />
           <ToggleRow
-            label="Auto retry"
+            id="auto-retry"
+            label={T("settings.general.autoRetry")}
             checked={settings.autoRetry}
             onChange={(value) => patch({ autoRetry: value })}
           />
           <ToggleRow
-            label="Auto titles"
+            id="auto-titles"
+            label={T("settings.general.autoTitles")}
             checked={settings.autoTitle}
             onChange={(value) => patch({ autoTitle: value })}
           />
         </CardContent>
       </Card>
-      {saving && <p className="text-muted-foreground text-xs">Saving…</p>}
+      {saving && <p className="text-muted-foreground text-xs">{T("settings.general.saving")}</p>}
     </div>
   );
 }
@@ -255,6 +276,7 @@ function ModeRow<T extends string>(props: {
   onChange: (value: T) => void;
 }) {
   const { label, value, options, onChange } = props;
+  const tr = useT();
   return (
     <div className="flex flex-col gap-2">
       <Label>{label}</Label>
@@ -265,7 +287,7 @@ function ModeRow<T extends string>(props: {
         <SelectContent>
           {options.map((option) => (
             <SelectItem key={option} value={option}>
-              {option}
+              {MODE_LABELS[option] ? tr(MODE_LABELS[option]) : option}
             </SelectItem>
           ))}
         </SelectContent>
@@ -274,17 +296,23 @@ function ModeRow<T extends string>(props: {
   );
 }
 
-function ToggleRow(props: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
-  const { label, checked, onChange } = props;
+function ToggleRow(props: {
+  id: string;
+  label: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  const { id, label, checked, onChange } = props;
   return (
     <div className="flex items-center gap-3">
-      <Switch id={`toggle-${label}`} checked={checked} onCheckedChange={onChange} />
-      <Label htmlFor={`toggle-${label}`}>{label}</Label>
+      <Switch id={`toggle-${id}`} checked={checked} onCheckedChange={onChange} />
+      <Label htmlFor={`toggle-${id}`}>{label}</Label>
     </div>
   );
 }
 
 function ProvidersPane() {
+  const T = useT();
   const [providers, setProviders] = useState<OAuthProviderInfo[]>([]);
   const [keys, setKeys] = useState<ApiKeyStatus[]>([]);
   const [loading, setLoading] = useState(true);
@@ -320,7 +348,11 @@ function ProvidersPane() {
         provider.id,
         async (event) => {
           if (event.type === "auth") {
-            note(`Open ${event.url}${event.instructions ? ` — ${event.instructions}` : ""}`);
+            note(
+              T("settings.providers.openAuth", {
+                url: event.instructions ? `${event.url} — ${event.instructions}` : event.url,
+              }),
+            );
             window.open(event.url, "_blank", "noopener");
           } else if (event.type === "progress") {
             note(event.message);
@@ -328,16 +360,16 @@ function ProvidersPane() {
             const value = window.prompt(event.message, event.placeholder ?? "");
             if (value === null) {
               await cancelOAuthLogin(provider.id, flowId);
-              note("Cancelled");
+              note(T("settings.providers.cancelled"));
             } else {
               await submitLoginCode(provider.id, flowId, value);
-              note("Submitted");
+              note(T("settings.providers.submitted"));
             }
           } else if (event.type === "success") {
-            note("Signed in");
-            toast.success(`${provider.name} connected`);
+            note(T("settings.providers.signedIn"));
+            toast.success(T("settings.providers.connectedToast", { name: provider.name }));
           } else if (event.type === "error") {
-            note(`Error: ${event.message}`);
+            note(T("settings.providers.errorPrefix", { message: event.message }));
             toast.error(event.message);
           }
         },
@@ -355,7 +387,8 @@ function ProvidersPane() {
   };
 
   const logout = async (providerId: string) => {
-    if (!window.confirm(`Disconnect ${providerId}?`)) return;
+    if (!window.confirm(T("settings.providers.disconnectConfirm", { provider: providerId })))
+      return;
     try {
       await api.logoutProvider(providerId);
       await load();
@@ -371,23 +404,21 @@ function ProvidersPane() {
       await api.setApiKey(provider, value);
       setNewKey((k) => ({ ...k, [provider]: "" }));
       await load();
-      toast.success("API key saved");
+      toast.success(T("settings.providers.apiKeySaved"));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
   };
 
   if (loading && providers.length === 0)
-    return <p className="text-muted-foreground text-sm">Loading…</p>;
+    return <p className="text-muted-foreground text-sm">{T("common.loading")}</p>;
 
   return (
     <div className="flex flex-col gap-4">
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Providers</CardTitle>
-          <CardDescription>
-            Credentials are stored in omp's auth storage on the server and are shared with the CLI.
-          </CardDescription>
+          <CardTitle className="text-base">{T("settings.tabs.providers")}</CardTitle>
+          <CardDescription>{T("settings.providers.description")}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {providers.map((provider) => {
@@ -398,7 +429,11 @@ function ProvidersPane() {
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-medium">{provider.name}</span>
                   <Badge variant={connected ? "default" : "outline"} className="text-[10px]">
-                    {connected ? "connected" : provider.available ? "not signed in" : "unavailable"}
+                    {connected
+                      ? T("settings.providers.connected")
+                      : provider.available
+                        ? T("settings.providers.notSignedIn")
+                        : T("settings.providers.unavailable")}
                   </Badge>
                   <span className="flex-1" />
                   {provider.available && !provider.authenticated && (
@@ -408,12 +443,15 @@ function ProvidersPane() {
                       onClick={() => void login(provider)}
                       disabled={busy === provider.id}
                     >
-                      <Plug className="size-3.5" /> {busy === provider.id ? "Waiting…" : "Sign in"}
+                      <Plug className="size-3.5" />{" "}
+                      {busy === provider.id
+                        ? T("settings.providers.waiting")
+                        : T("settings.login.signIn")}
                     </Button>
                   )}
                   {provider.authenticated && (
                     <Button size="sm" variant="ghost" onClick={() => void logout(provider.id)}>
-                      <LogOut className="size-3.5" /> Disconnect
+                      <LogOut className="size-3.5" /> {T("settings.providers.disconnect")}
                     </Button>
                   )}
                 </div>
@@ -432,8 +470,13 @@ function ProvidersPane() {
                       value={newKey[provider.id] ?? ""}
                       placeholder={
                         keyStatus?.hasKey
-                          ? `API key set (${keyStatus.label ?? keyStatus.source ?? "stored"})`
-                          : "API key"
+                          ? T("settings.providers.apiKeySet", {
+                              source:
+                                keyStatus.label ??
+                                keyStatus.source ??
+                                T("settings.providers.stored"),
+                            })
+                          : T("settings.providers.apiKey")
                       }
                       className="h-8 font-mono text-xs"
                       onChange={(e) => setNewKey((k) => ({ ...k, [provider.id]: e.target.value }))}
@@ -444,7 +487,7 @@ function ProvidersPane() {
                       onClick={() => void saveKey(provider.id)}
                       disabled={!newKey[provider.id]?.trim()}
                     >
-                      Save
+                      {T("common.save")}
                     </Button>
                     {keyStatus?.hasKey && (
                       <Button
@@ -455,7 +498,7 @@ function ProvidersPane() {
                           await load();
                         }}
                       >
-                        Remove
+                        {T("common.remove")}
                       </Button>
                     )}
                   </div>
@@ -464,14 +507,14 @@ function ProvidersPane() {
             );
           })}
           {providers.length === 0 && (
-            <p className="text-muted-foreground text-sm">No providers discovered.</p>
+            <p className="text-muted-foreground text-sm">{T("settings.providers.noProviders")}</p>
           )}
         </CardContent>
       </Card>
       {keys.filter((k) => !providers.some((p) => p.id === k.provider)).length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">API-key only providers</CardTitle>
+            <CardTitle className="text-base">{T("settings.providers.apiKeyOnlyTitle")}</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             {keys
@@ -480,12 +523,12 @@ function ProvidersPane() {
                 <div key={k.provider} className="flex items-center gap-2 text-sm">
                   <span className="font-mono text-xs">{k.provider}</span>
                   <Badge variant={k.hasKey ? "default" : "outline"} className="text-[10px]">
-                    {k.hasKey ? "key set" : "no key"}
+                    {k.hasKey ? T("settings.providers.keySet") : T("settings.providers.noKey")}
                   </Badge>
                   <Input
                     type="password"
                     value={newKey[k.provider] ?? ""}
-                    placeholder="API key"
+                    placeholder={T("settings.providers.apiKey")}
                     className="h-8 w-64 font-mono text-xs"
                     onChange={(e) =>
                       setNewKey((keys_) => ({ ...keys_, [k.provider]: e.target.value }))
@@ -497,7 +540,7 @@ function ProvidersPane() {
                     onClick={() => void saveKey(k.provider)}
                     disabled={!newKey[k.provider]?.trim()}
                   >
-                    Save
+                    {T("common.save")}
                   </Button>
                 </div>
               ))}
@@ -509,6 +552,7 @@ function ProvidersPane() {
 }
 
 function ServerPane() {
+  const T = useT();
   const [info, setInfo] = useState<ServerInfo | null>(null);
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
@@ -523,16 +567,16 @@ function ServerPane() {
 
   const changePassword = async () => {
     if (password.length < 8) {
-      toast.error("Password must be at least 8 characters");
+      toast.error(T("settings.server.passwordTooShort"));
       return;
     }
     if (password !== confirm) {
-      toast.error("Passwords do not match");
+      toast.error(T("settings.login.passwordMismatch"));
       return;
     }
     try {
       await api.changePassword(current, password);
-      toast.success("Password updated");
+      toast.success(T("settings.server.passwordUpdated"));
       setCurrent("");
       setPassword("");
       setConfirm("");
@@ -541,28 +585,35 @@ function ServerPane() {
     }
   };
 
-  if (!info) return <p className="text-muted-foreground text-sm">Loading…</p>;
+  if (!info) return <p className="text-muted-foreground text-sm">{T("common.loading")}</p>;
 
   return (
     <div className="flex flex-col gap-4">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
-            <Server className="size-4" /> Server
+            <Server className="size-4" /> {T("settings.tabs.server")}
           </CardTitle>
         </CardHeader>
         <CardContent className="grid gap-2 font-mono text-xs sm:grid-cols-2">
+          {/* i18n-ignore: product names */}
           <InfoRow label="pi-web" value={info.version} />
+          {/* i18n-ignore: product name */}
           <InfoRow label="omp" value={info.ompVersion} />
-          <InfoRow label="host" value={info.hostname} />
-          <InfoRow label="agent dir" value={info.agentDir} />
-          <InfoRow label="home" value={info.home} />
+          <InfoRow label={T("settings.server.host")} value={info.hostname} />
+          <InfoRow label={T("settings.server.agentDir")} value={info.agentDir} />
+          <InfoRow label={T("settings.server.home")} value={info.home} />
           <InfoRow
-            label="password"
+            label={T("settings.server.passwordLabel")}
             value={
               info.authConfigured
-                ? `configured (${info.authSource}${info.passwordFromEnv ? ", env" : ""})`
-                : "not set"
+                ? T(
+                    info.passwordFromEnv
+                      ? "settings.server.passwordConfiguredEnv"
+                      : "settings.server.passwordConfigured",
+                    { source: info.authSource ?? "" },
+                  )
+                : T("settings.server.passwordNotSet")
             }
           />
         </CardContent>
@@ -570,34 +621,31 @@ function ServerPane() {
       {!info.passwordFromEnv && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Change password</CardTitle>
-            <CardDescription>
-              Stored as a scrypt hash under the agent directory. Set PI_WEB_PASSWORD to manage it
-              from the environment instead.
-            </CardDescription>
+            <CardTitle className="text-base">{T("settings.server.changePasswordTitle")}</CardTitle>
+            <CardDescription>{T("settings.server.changePasswordDescription")}</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             <Input
               type="password"
-              placeholder="Current password"
+              placeholder={T("settings.server.currentPassword")}
               value={current}
               onChange={(e) => setCurrent(e.target.value)}
             />
             <Input
               type="password"
-              placeholder="New password"
+              placeholder={T("settings.server.newPassword")}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
             <Input
               type="password"
-              placeholder="Confirm new password"
+              placeholder={T("settings.server.confirmNewPassword")}
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
             />
             <div>
               <Button onClick={() => void changePassword()} disabled={!current || !password}>
-                Update
+                {T("settings.server.update")}
               </Button>
             </div>
           </CardContent>

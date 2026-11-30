@@ -3,6 +3,7 @@
  * and exercised by `test/models.test.ts`; the server routes reuse the same functions.
  */
 import { load as loadYaml, YAMLException } from "js-yaml";
+import { type Locale, t } from "@/lib/i18n";
 
 /** Separator between provider and model id in omp model references. */
 export const REF_SEPARATOR = "/";
@@ -81,56 +82,62 @@ export function formatTokens(count: number): string {
 }
 
 /** USD per million tokens; `—` when the registry reports no price. */
-export function formatCost(perToken: number): string {
+export function formatCost(perToken: number, locale?: Locale): string {
   if (!Number.isFinite(perToken) || perToken < 0) return "—";
-  if (perToken === 0) return "free";
+  if (perToken === 0) return t("settings.models.costFree", undefined, locale);
   const perMillion = perToken * 1_000_000;
   const digits = perMillion < 0.01 ? 4 : perMillion < 1 ? 3 : 2;
   return `$${perMillion.toFixed(digits)}/1M`;
 }
 
 /** Parses YAML (or JSON, which is valid YAML) into a plain value; never throws. */
-export function parseModelsConfigText(text: string): ParseResult {
+export function parseModelsConfigText(text: string, locale?: Locale): ParseResult {
   const trimmed = text.trim();
   if (!trimmed) return { ok: true, value: {}, warnings: [] };
   try {
     const value = loadYaml(trimmed);
     return { ok: true, value, warnings: [] };
   } catch (error) {
-    return { ok: false, error: describeYamlError(error), warnings: [] };
+    return { ok: false, error: describeYamlError(error, locale), warnings: [] };
   }
 }
 
-function describeYamlError(error: unknown): string {
+function describeYamlError(error: unknown, locale?: Locale): string {
   if (error instanceof YAMLException) {
+    const reason = error.reason || error.message;
     const mark = error.mark;
-    const where = mark ? ` at line ${mark.line + 1}, column ${mark.column + 1}` : "";
-    return `YAML error${where}: ${error.reason || error.message}`;
+    return mark
+      ? t(
+          "settings.models.yamlErrorAt",
+          { line: mark.line + 1, column: mark.column + 1, reason },
+          locale,
+        )
+      : t("settings.models.yamlError", { reason }, locale);
   }
   return error instanceof Error ? error.message : String(error);
 }
 
 /** Structural checks that do not need omp's schema; used before the deep validation on the server. */
-export function checkModelsConfigShape(value: unknown): string[] {
+export function checkModelsConfigShape(value: unknown, locale?: Locale): string[] {
   const errors: string[] = [];
   if (value === null || value === undefined) return errors;
   if (typeof value !== "object" || Array.isArray(value)) {
-    return ["models.yml must contain a mapping with a top-level `providers` key"];
+    return [t("settings.models.shapeNotMapping", undefined, locale)];
   }
   const root = value as Record<string, unknown>;
   const providers = root.providers;
   if (providers === undefined) return errors;
   if (providers === null || typeof providers !== "object" || Array.isArray(providers)) {
-    return ["`providers` must be a mapping of provider name to provider configuration"];
+    return [t("settings.models.shapeProvidersMapping", undefined, locale)];
   }
   for (const [name, config] of Object.entries(providers as Record<string, unknown>)) {
     if (config === null || typeof config !== "object" || Array.isArray(config)) {
-      errors.push(`providers.${name}: must be a mapping`);
+      errors.push(t("settings.models.shapeProviderEntry", { name }, locale));
       continue;
     }
     const { models } = config as Record<string, unknown>;
     if (models !== undefined && models !== null && !Array.isArray(models)) {
-      errors.push(`providers.${name}.models: must be a list`);
+      errors.push(t("settings.models.shapeModelsList", { name }, locale));
     }
   }
   return errors;

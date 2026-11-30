@@ -19,6 +19,7 @@ import {
   selectExtUi,
   useExtUiStore,
 } from "@/lib/extui-store";
+import { t, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 export interface ExtUiBarProps {
@@ -125,6 +126,7 @@ export function ExtUiBar({ sessionId, className }: ExtUiBarProps) {
   const dismiss = useExtUiStore((store) => store.dismissNotice);
   const [showLog, setShowLog] = useState(false);
   const [openWidgets, setOpenWidgets] = useState<Record<string, boolean>>({});
+  const [locale] = useLocale();
 
   if (extUiIsEmpty(state)) return null;
   const latest = state.notices[state.notices.length - 1];
@@ -137,15 +139,15 @@ export function ExtUiBar({ sessionId, className }: ExtUiBarProps) {
     if (!insertable) return;
     try {
       await navigator.clipboard.writeText(insertable);
-      toast.success("Extension text copied to the clipboard");
+      toast.success(t("session.extui.copied", undefined, locale));
     } catch {
-      toast.error("Could not copy the extension text");
+      toast.error(t("session.extui.copyFailed", undefined, locale));
     }
   };
 
   return (
     <section
-      aria-label="Extension status"
+      aria-label={t("session.extui.section", undefined, locale)}
       className={cn(
         "bg-muted/30 text-muted-foreground flex shrink-0 flex-col gap-1 border-b px-3 py-1.5 text-xs",
         className,
@@ -202,12 +204,12 @@ export function ExtUiBar({ sessionId, className }: ExtUiBarProps) {
               onClick={() => void copyInsertable()}
               title={
                 state.pasteText
-                  ? "Copy the text the extension asked to paste"
-                  : "Copy the editor text set by the extension"
+                  ? t("session.extui.copyPasteTitle", undefined, locale)
+                  : t("session.extui.copyEditorTitle", undefined, locale)
               }
             >
               <ClipboardPaste className="size-3" aria-hidden />
-              Copy text
+              {t("session.extui.copyText", undefined, locale)}
             </Button>
           )}
         </div>
@@ -239,7 +241,7 @@ export function ExtUiBar({ sessionId, className }: ExtUiBarProps) {
                     <button
                       type="button"
                       className="hover:text-foreground shrink-0 rounded p-0.5"
-                      aria-label="Dismiss notice"
+                      aria-label={t("session.extui.dismissNotice", undefined, locale)}
                       onClick={() => dismiss(sessionId, notice.id)}
                     >
                       <X className="size-3" aria-hidden />
@@ -262,14 +264,14 @@ export function ExtUiBar({ sessionId, className }: ExtUiBarProps) {
                 aria-expanded={showLog}
                 onClick={() => setShowLog((value) => !value)}
               >
-                {showLog ? "Hide" : `+${olderCount}`}
+                {showLog ? t("session.extui.hide", undefined, locale) : `+${olderCount}`}
               </button>
             )}
             {!showLog && (
               <button
                 type="button"
                 className="hover:text-foreground rounded p-0.5"
-                aria-label="Dismiss notice"
+                aria-label={t("session.extui.dismissNotice", undefined, locale)}
                 onClick={() => dismiss(sessionId, latest.id)}
               >
                 <X className="size-3" aria-hidden />
@@ -279,7 +281,7 @@ export function ExtUiBar({ sessionId, className }: ExtUiBarProps) {
               <button
                 type="button"
                 className="hover:text-foreground rounded p-0.5"
-                aria-label="Copy extension text"
+                aria-label={t("session.extui.copyExtensionText", undefined, locale)}
                 onClick={() => void copyInsertable()}
               >
                 <Copy className="size-3" aria-hidden />
@@ -301,6 +303,7 @@ function WidgetPanel({
   content: unknown;
   onClose: () => void;
 }) {
+  const [locale] = useLocale();
   const html = isHtmlString(content);
   const rows = html ? [] : widgetRows(content);
   return (
@@ -313,7 +316,7 @@ function WidgetPanel({
         <button
           type="button"
           className="hover:bg-accent rounded p-0.5"
-          aria-label={`Close ${widgetKey}`}
+          aria-label={t("session.extui.closeWidget", { name: widgetKey }, locale)}
           onClick={onClose}
         >
           <X className="size-3" aria-hidden />

@@ -12,6 +12,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { answerUiRequest } from "@/lib/api";
+import { t, useLocale } from "@/lib/i18n";
 import { useSessionStore } from "@/lib/session-store";
 import { cn } from "@/lib/utils";
 import type { UiRequest, UiResponse } from "@/shared/types";
@@ -60,11 +61,14 @@ function parse(request: UiRequest): Parsed {
 export function DialogHost({ sessionId }: { sessionId: string }) {
   const pending = useSessionStore(sessionId)((s) => s.pendingUi);
   const request = pending[0];
+  // Subscribe so an open dialog re-renders when the locale changes.
+  useLocale();
   if (!request) return null;
   return <RequestDialog key={request.id} sessionId={sessionId} request={request} />;
 }
 
 function RequestDialog({ sessionId, request }: { sessionId: string; request: UiRequest }) {
+  const [locale] = useLocale();
   const parsed = parse(request);
   const [value, setValue] = useState(parsed.prefill);
   const [selected, setSelected] = useState(
@@ -91,7 +95,7 @@ function RequestDialog({ sessionId, request }: { sessionId: string; request: UiR
     try {
       const result = await answerUiRequest(sessionId, request.id, response);
       if (!result.ok && result.code !== "not_found")
-        toast.error(result.error ?? "The agent could not receive the answer");
+        toast.error(result.error ?? t("session.dialog.answerFailed", undefined, locale));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     } finally {
@@ -128,7 +132,9 @@ function RequestDialog({ sessionId, request }: { sessionId: string; request: UiR
               </li>
             ))}
             {parsed.options.length === 0 && (
-              <p className="text-muted-foreground text-sm">No options offered.</p>
+              <p className="text-muted-foreground text-sm">
+                {t("session.dialog.noOptions", undefined, locale)}
+              </p>
             )}
           </ul>
         );
@@ -186,7 +192,14 @@ function RequestDialog({ sessionId, request }: { sessionId: string; request: UiR
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            {parsed.title || (method === "approve" ? "Permission requested" : "Agent input")}
+            {parsed.title ||
+              t(
+                method === "approve"
+                  ? "session.dialog.permissionTitle"
+                  : "session.dialog.inputTitle",
+                undefined,
+                locale,
+              )}
           </DialogTitle>
           {parsed.message && method !== "confirm" && method !== "approve" && (
             <DialogDescription>{parsed.message}</DialogDescription>
@@ -200,18 +213,18 @@ function RequestDialog({ sessionId, request }: { sessionId: string; request: UiR
               disabled={busy}
               onClick={() => void respond({ cancelled: true })}
             >
-              Cancel
+              {t("common.cancel", undefined, locale)}
             </Button>
             {method === "confirm" || method === "approve" ? (
               <Button disabled={busy} onClick={() => void respond({ confirmed: true })}>
-                Allow
+                {t("session.dialog.allow", undefined, locale)}
               </Button>
             ) : (
               <Button
                 disabled={busy}
                 onClick={() => void respond(method === "form" ? { data: {} } : { value })}
               >
-                Submit
+                {t("session.dialog.submit", undefined, locale)}
               </Button>
             )}
           </DialogFooter>
@@ -226,6 +239,7 @@ function FormBody(props: {
   onSubmit: (data: Record<string, unknown>) => void;
   busy: boolean;
 }) {
+  const [locale] = useLocale();
   return (
     <form
       onSubmit={(event) => {
@@ -236,7 +250,7 @@ function FormBody(props: {
     >
       <div dangerouslySetInnerHTML={{ __html: sanitize(props.html) }} />
       <Button type="submit" className="mt-2" disabled={props.busy}>
-        Submit
+        {t("session.dialog.submit", undefined, locale)}
       </Button>
     </form>
   );

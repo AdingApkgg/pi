@@ -14,10 +14,14 @@ import {
   Wrench,
 } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { t, useLocale } from "@/lib/i18n";
 import type { ToolRun } from "@/lib/session-store";
 import { toolCallSummary } from "@/lib/session-store";
 import { cn } from "@/lib/utils";
 import type { ToolResultMessage } from "@/shared/types";
+
+// Exit-status badge prefix (agent data, not translated).
+const EXIT_LABEL = "exit";
 
 const TOOL_ICONS: Record<string, typeof Terminal> = {
   bash: Terminal,
@@ -71,6 +75,7 @@ interface ToolCardProps {
 
 /** Collapsible card for a single tool call: header + args + result/diff. */
 export function ToolCard({ run, result, defaultOpen = false }: ToolCardProps) {
+  const [locale] = useLocale();
   const [open, setOpen] = useState(defaultOpen);
   const Icon = toolIcon(run.toolName);
   const args = (run.args ?? {}) as Record<string, unknown>;
@@ -123,7 +128,7 @@ export function ToolCard({ run, result, defaultOpen = false }: ToolCardProps) {
         )}
         {exitCode !== undefined && exitCode !== 0 && (
           <span className="shrink-0 rounded bg-red-500/15 px-1 font-mono text-[10px] text-red-600 dark:text-red-400">
-            exit {exitCode}
+            {EXIT_LABEL} {exitCode}
           </span>
         )}
         {running ? (
@@ -155,14 +160,16 @@ export function ToolCard({ run, result, defaultOpen = false }: ToolCardProps) {
                 <img
                   key={index}
                   src={`data:${image.mimeType};base64,${image.data}`}
-                  alt="tool output"
+                  alt={t("session.toolCard.outputAlt", undefined, locale)}
                   className="max-h-80 max-w-full rounded border"
                 />
               ))}
             </div>
           )}
           {running && !text && !diff && (
-            <p className="text-muted-foreground px-3 py-2 text-xs italic">Running…</p>
+            <p className="text-muted-foreground px-3 py-2 text-xs italic">
+              {t("session.toolCard.running", undefined, locale)}
+            </p>
           )}
         </div>
       )}

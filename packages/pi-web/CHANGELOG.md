@@ -1,5 +1,17 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- Session tree navigator: fork from any message, "edit from here", navigate between branches; subagent strip and panel; git worktree switcher; `#session` references; `!cmd` shell cards; standalone HTML export; per-session statistics popover.
+- Models and providers management: per-model enable switches and provider toggles (written through omp's `enabledModels` / `disabledProviders`), a `models.yml` editor validated by omp's own loader with automatic backups, model test and discovery, provider usage, effective HTTP proxy.
+- MCP server management (user and project scope, live JSON-RPC probes), skill install / update / ignore, npm and marketplace plugins, extension files.
+- Extension status bar, widgets and notices rendered above the composer.
+- 13 color schemes, desktop notifications with an unread favicon badge, VAPID web push with a service worker, installable PWA.
+- File previews for PDF, DOCX, SVG, audio and video with HTTP Range support; live file watching; virtualized lists; transcript minimap; debug panel.
+- English, 简体中文 and 繁體中文 UI (auto-detected from the browser language).
+
 ## [0.1.0] - 2026-11-30
 
 Initial release: web UI for omp agent sessions, rewritten from [agegr/pi-web](https://github.com/agegr/pi-web) on a Bun + Hono + React Router 8 stack.

@@ -14,6 +14,7 @@ import { Markdown } from "@/components/markdown";
 import { resultImages, ToolCard, toolIcon } from "@/components/tool-card";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { formatCompact, t, useLocale } from "@/lib/i18n";
 import { type ToolRun, toolResults, useSessionStore } from "@/lib/session-store";
 import { cn } from "@/lib/utils";
 import type { AgentMessage, AssistantMessage, ToolCall, ToolResultMessage } from "@/shared/types";
@@ -47,6 +48,7 @@ export function Transcript({
   const steering = useSessionStore(sessionId)((s) => s.steering);
   const followUp = useSessionStore(sessionId)((s) => s.followUp);
   const error = useSessionStore(sessionId)((s) => s.error);
+  const [locale] = useLocale();
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -105,7 +107,9 @@ export function Transcript({
           {hasMore && (
             <div className="flex justify-center">
               <Button variant="ghost" size="sm" onClick={onLoadOlder} disabled={loadingOlder}>
-                {loadingOlder ? "Loading…" : "Load earlier messages"}
+                {loadingOlder
+                  ? t("common.loading", undefined, locale)
+                  : t("session.transcript.loadEarlier", undefined, locale)}
               </Button>
             </div>
           )}
@@ -140,7 +144,8 @@ export function Transcript({
           )}
           {isCompacting && (
             <p className="text-muted-foreground flex items-center gap-2 text-xs italic">
-              <Brain className="size-3.5 animate-pulse" /> Compacting context…
+              <Brain className="size-3.5 animate-pulse" />{" "}
+              {t("session.transcript.compacting", undefined, locale)}
             </p>
           )}
           {error && (
@@ -156,7 +161,7 @@ export function Transcript({
           variant="outline"
           onClick={jump}
           className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full shadow-md"
-          aria-label="Jump to latest"
+          aria-label={t("session.transcript.jumpToLatest", undefined, locale)}
         >
           <ArrowDown />
         </Button>
@@ -166,12 +171,18 @@ export function Transcript({
 }
 
 function EmptyState() {
+  const [locale] = useLocale();
   return (
     <div className="text-muted-foreground flex flex-col items-center gap-2 py-16 text-center text-sm">
-      <p className="text-lg font-medium text-foreground">Start the conversation</p>
+      <p className="text-lg font-medium text-foreground">
+        {t("session.transcript.startHeading", undefined, locale)}
+      </p>
       <p>
-        Type a prompt below. Use <code className="bg-muted rounded px-1">/</code> for commands,{" "}
-        <code className="bg-muted rounded px-1">@</code> for files.
+        {t("session.transcript.startHintPrefix", undefined, locale)}
+        <code className="bg-muted rounded px-1">/</code>
+        {t("session.transcript.startHintCommands", undefined, locale)}
+        <code className="bg-muted rounded px-1">@</code>
+        {t("session.transcript.startHintFiles", undefined, locale)}
       </p>
     </div>
   );
@@ -198,6 +209,7 @@ function MessageRow({
   onAction,
   actionsBusy,
 }: RowProps) {
+  const [locale] = useLocale();
   const startsTurn =
     message.role === "user" ||
     !previous ||
@@ -242,14 +254,18 @@ function MessageRow({
     case "compactionSummary":
       return (
         <details className="text-muted-foreground rounded-lg border border-dashed px-3 py-2 text-xs">
-          <summary className="cursor-pointer">Context compacted</summary>
+          <summary className="cursor-pointer">
+            {t("session.transcript.contextCompacted", undefined, locale)}
+          </summary>
           <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap">{message.summary}</pre>
         </details>
       );
     case "branchSummary":
       return (
         <details className="text-muted-foreground rounded-lg border border-dashed px-3 py-2 text-xs">
-          <summary className="cursor-pointer">Branch summary</summary>
+          <summary className="cursor-pointer">
+            {t("session.transcript.branchSummary", undefined, locale)}
+          </summary>
           <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap">{message.summary}</pre>
         </details>
       );
@@ -267,8 +283,13 @@ function MessageRow({
     case "fileMention":
       return (
         <p className="text-muted-foreground text-xs italic">
-          Attached {message.files.length} file{message.files.length === 1 ? "" : "s"}:{" "}
-          {message.files.map((f) => f.path).join(", ")}
+          {t(
+            message.files.length === 1
+              ? "session.transcript.attachedFilesOne"
+              : "session.transcript.attachedFilesMany",
+            { count: message.files.length, files: message.files.map((f) => f.path).join(", ") },
+            locale,
+          )}
         </p>
       );
     default:
@@ -277,6 +298,7 @@ function MessageRow({
 }
 
 function UserContent({ message }: { message: Extract<AgentMessage, { role: "user" }> }) {
+  const [locale] = useLocale();
   if (typeof message.content === "string") return <>{message.content}</>;
   return (
     <>
@@ -287,7 +309,7 @@ function UserContent({ message }: { message: Extract<AgentMessage, { role: "user
           <img
             key={index}
             src={`data:${part.mimeType};base64,${part.data}`}
-            alt="attachment"
+            alt={t("session.transcript.attachmentAlt", undefined, locale)}
             className="mt-2 max-h-64 rounded-md"
           />
         ),
@@ -304,6 +326,7 @@ function AssistantContent(props: {
   isLast?: boolean;
 }) {
   const { message, toolRuns, results, streaming, isLast } = props;
+  const [locale] = useLocale();
   const hasText = message.content.some((part) => part.type === "text" && part.text.trim());
   const hasVisible =
     hasText || message.content.some((part) => part.type === "toolCall" || part.type === "image");
@@ -330,7 +353,7 @@ function AssistantContent(props: {
           case "redactedThinking":
             return (
               <p key={index} className="text-muted-foreground text-xs italic">
-                [redacted reasoning]
+                {t("session.transcript.redactedReasoning", undefined, locale)}
               </p>
             );
           case "image":
@@ -338,7 +361,7 @@ function AssistantContent(props: {
               <img
                 key={index}
                 src={`data:${part.mimeType};base64,${part.data}`}
-                alt="generated"
+                alt={t("session.transcript.generatedAlt", undefined, locale)}
                 className="max-h-96 rounded-lg border"
               />
             );
@@ -360,7 +383,7 @@ function AssistantContent(props: {
         <p className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <CircleAlert className="mt-0.5 size-4 shrink-0" />
           <span className="break-words">
-            {message.errorMessage || "The model returned an error."}
+            {message.errorMessage || t("session.transcript.modelError", undefined, locale)}
           </span>
         </p>
       )}
@@ -370,6 +393,7 @@ function AssistantContent(props: {
 }
 
 function ThinkingBlock({ text, open }: { text: string; open: boolean }) {
+  const [locale] = useLocale();
   const [expanded, setExpanded] = useState(open);
   useEffect(() => {
     if (open) setExpanded(true);
@@ -384,7 +408,7 @@ function ThinkingBlock({ text, open }: { text: string; open: boolean }) {
       >
         <ChevronRight className={cn("size-3 transition-transform", expanded && "rotate-90")} />
         <Brain className="size-3" />
-        <span>Reasoning</span>
+        <span>{t("session.transcript.reasoning", undefined, locale)}</span>
       </button>
       {expanded && (
         <pre className="mt-1 max-h-72 overflow-auto whitespace-pre-wrap break-words font-mono leading-5">
@@ -396,8 +420,13 @@ function ThinkingBlock({ text, open }: { text: string; open: boolean }) {
 }
 
 function ThinkingDots() {
+  const [locale] = useLocale();
   return (
-    <div className="flex items-center gap-1 py-1" role="status" aria-label="Thinking">
+    <div
+      className="flex items-center gap-1 py-1"
+      role="status"
+      aria-label={t("session.transcript.thinking", undefined, locale)}
+    >
       <span className="bg-muted-foreground/60 size-1.5 animate-pulse rounded-full [animation-delay:0ms]" />
       <span className="bg-muted-foreground/60 size-1.5 animate-pulse rounded-full [animation-delay:200ms]" />
       <span className="bg-muted-foreground/60 size-1.5 animate-pulse rounded-full [animation-delay:400ms]" />
@@ -422,11 +451,13 @@ function ToolCallView({
     startedAt: Date.now(),
   };
   const Icon = toolIcon(call.name);
+  const [locale] = useLocale();
   return (
     <div className="flex flex-col gap-1.5">
       {run.status === "running" && (
         <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
-          <Icon className="size-3" /> Running <span className="font-mono">{call.name}</span>…
+          <Icon className="size-3" /> {t("session.transcript.runningToolPrefix", undefined, locale)}
+          <span className="font-mono">{call.name}</span>…
         </p>
       )}
       <ToolCard run={run} result={results.get(call.id)} />
@@ -463,25 +494,29 @@ function resultText(message: ToolResultMessage): string {
 
 function TurnFooter({ message }: { message: AssistantMessage }) {
   const usage = message.usage;
+  const [locale] = useLocale();
   const parts: string[] = [];
   if (usage) {
     const input = (usage.input ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
     if (input || usage.output)
-      parts.push(`${formatTokens(input)} in · ${formatTokens(usage.output)} out`);
+      parts.push(
+        t(
+          "session.transcript.tokensInOut",
+          { input: formatCompact(input, locale), output: formatCompact(usage.output, locale) },
+          locale,
+        ),
+      );
     const cost = usage.cost;
     if (typeof cost === "object" && cost && typeof cost.total === "number")
       parts.push(`$${cost.total.toFixed(4)}`);
   }
-  if (message.duration) parts.push(`${(message.duration / 1000).toFixed(1)}s`);
+  if (message.duration)
+    parts.push(
+      t("session.transcript.secondsShort", { n: (message.duration / 1000).toFixed(1) }, locale),
+    );
   if (message.model) parts.push(message.model);
   if (parts.length === 0) return null;
   return <p className="text-muted-foreground text-[11px] tabular-nums">{parts.join(" · ")}</p>;
-}
-
-function formatTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}k`;
-  return String(n);
 }
 
 function QueueList(props: {
@@ -489,19 +524,22 @@ function QueueList(props: {
   followUp: string[];
   onRemove: (text: string, queue: "steering" | "followUp") => void;
 }) {
+  const [locale] = useLocale();
   const queueButton = "hover:bg-accent rounded p-0.5";
   return (
     <div className="text-muted-foreground flex flex-col gap-1 text-xs">
       {props.steering.map((text, index) => (
         <div key={`s${index}`} className="flex items-center gap-2">
           <Plus className="size-3" />
-          <span className="bg-muted rounded px-1.5 py-0.5">steer</span>
+          <span className="bg-muted rounded px-1.5 py-0.5">
+            {t("session.transcript.steer", undefined, locale)}
+          </span>
           <span className="min-w-0 flex-1 truncate">{text}</span>
           <button
             type="button"
             className={queueButton}
             onClick={() => props.onRemove(text, "steering")}
-            aria-label="Remove"
+            aria-label={t("common.remove", undefined, locale)}
           >
             <X className="size-3" />
           </button>
@@ -510,13 +548,15 @@ function QueueList(props: {
       {props.followUp.map((text, index) => (
         <div key={`f${index}`} className="flex items-center gap-2">
           <Plus className="size-3" />
-          <span className="bg-muted rounded px-1.5 py-0.5">queued</span>
+          <span className="bg-muted rounded px-1.5 py-0.5">
+            {t("session.transcript.queued", undefined, locale)}
+          </span>
           <span className="min-w-0 flex-1 truncate">{text}</span>
           <button
             type="button"
             className={queueButton}
             onClick={() => props.onRemove(text, "followUp")}
-            aria-label="Remove"
+            aria-label={t("common.remove", undefined, locale)}
           >
             <X className="size-3" />
           </button>
@@ -544,11 +584,16 @@ export function imageMimeFromName(name: string): string | null {
 }
 
 export function AttachmentChip(props: { name: string; onRemove: () => void }) {
+  const [locale] = useLocale();
   return (
     <span className="bg-muted inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs">
       <ImageIcon className="size-3" />
       <span className="max-w-[12ch] truncate">{props.name}</span>
-      <button type="button" onClick={props.onRemove} aria-label="Remove attachment">
+      <button
+        type="button"
+        onClick={props.onRemove}
+        aria-label={t("session.transcript.removeAttachment", undefined, locale)}
+      >
         <X className="size-3" />
       </button>
     </span>

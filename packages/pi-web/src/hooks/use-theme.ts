@@ -37,85 +37,85 @@ const STORAGE_NAME = "pi-web:theme-name";
 export const THEMES: readonly ThemeInfo[] = [
   {
     name: "neutral",
-    label: "Neutral",
+    label: "Neutral", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "auto",
     colors: { bg: "#ffffff", panel: "#f5f5f5", brand: "#171717", text: "#0a0a0a" },
   },
   {
     name: "light",
-    label: "Light",
+    label: "Light", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "light",
     colors: { bg: "#ffffff", panel: "#f5f5f5", brand: "#245bce", text: "#1a1a1a" },
   },
   {
     name: "dark",
-    label: "Dark",
+    label: "Dark", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "dark",
     colors: { bg: "#1a1a1a", panel: "#242424", brand: "#a4c2f4", text: "#e8e8e8" },
   },
   {
     name: "mist",
-    label: "Mist",
+    label: "Mist", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "light",
     colors: { bg: "#f4f8f7", panel: "#e9f0ee", brand: "#1e6559", text: "#202e2b" },
   },
   {
     name: "rose",
-    label: "Rose",
+    label: "Rose", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "light",
     colors: { bg: "#fcf7f8", panel: "#f3edef", brand: "#914360", text: "#34282e" },
   },
   {
     name: "pine",
-    label: "Pine",
+    label: "Pine", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "dark",
     colors: { bg: "#19201f", panel: "#212b28", brand: "#acccb7", text: "#e6ede8" },
   },
   {
     name: "sand",
-    label: "Sand",
+    label: "Sand", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "light",
     colors: { bg: "#faf6ee", panel: "#f1ebdf", brand: "#7a4f10", text: "#2e2a22" },
   },
   {
     name: "slate",
-    label: "Slate",
+    label: "Slate", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "dark",
     colors: { bg: "#161b26", panel: "#1d2331", brand: "#8ccfe0", text: "#e3e8f2" },
   },
   {
     name: "dusk",
-    label: "Dusk",
+    label: "Dusk", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "dark",
     colors: { bg: "#1e1a24", panel: "#26212e", brand: "#cdb4f0", text: "#ebe6f0" },
   },
   {
     name: "lilac",
-    label: "Lilac",
+    label: "Lilac", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "light",
     colors: { bg: "#f8f6fc", panel: "#efebf6", brand: "#6a43a8", text: "#2b2635" },
   },
   {
     name: "ember",
-    label: "Ember",
+    label: "Ember", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "dark",
     colors: { bg: "#1f1a16", panel: "#28211c", brand: "#e8b27a", text: "#ede4da" },
   },
   {
     name: "contrast-light",
-    label: "Contrast light",
+    label: "Contrast light", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "light",
     colors: { bg: "#ffffff", panel: "#f3f3f3", brand: "#0034a0", text: "#000000" },
   },
   {
     name: "contrast-dark",
-    label: "Contrast dark",
+    label: "Contrast dark", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "dark",
     colors: { bg: "#000000", panel: "#0f0f0f", brand: "#ffd60a", text: "#ffffff" },
   },
   {
     name: "zenburn",
-    label: "Zenburn",
+    label: "Zenburn", // i18n-ignore data: display name comes from settings.theme.name.*
     scheme: "dark",
     colors: { bg: "#3f3f3f", panel: "#383838", brand: "#f0dfaf", text: "#dcdccc" },
   },

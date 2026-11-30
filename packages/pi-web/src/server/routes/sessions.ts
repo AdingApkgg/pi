@@ -3,6 +3,7 @@ import { SessionManager } from "@oh-my-pi/pi-coding-agent";
 import type { SessionEntry } from "@oh-my-pi/pi-coding-agent/session/session-entries";
 import { Hono } from "hono";
 import { renderSessionHtml } from "@/components/branch/branch-utils";
+import { isLocale } from "@/lib/i18n";
 import type { AgentEntry, AgentRegistry } from "@/server/agent-registry";
 import { projectRootOf, summarize } from "@/server/agent-registry";
 import { badRequest, notFound } from "@/server/security";
@@ -149,14 +150,19 @@ export function sessionRoutes(registry: AgentRegistry): Hono {
       .getBranch()
       .filter((e) => e.type === "message")
       .map((e) => (e as { message: AgentMessage }).message);
-    const html = renderSessionHtml({
-      session: detail.session,
-      messages,
-      stats: detail.stats,
-      model: detail.context.model
-        ? `${detail.context.model.provider}/${detail.context.model.id}`
-        : null,
-    });
+    // The page appends the UI locale so the fixed labels match the user's language.
+    const localeQuery = c.req.query("locale");
+    const html = renderSessionHtml(
+      {
+        session: detail.session,
+        messages,
+        stats: detail.stats,
+        model: detail.context.model
+          ? `${detail.context.model.provider}/${detail.context.model.id}`
+          : null,
+      },
+      { locale: isLocale(localeQuery) ? localeQuery : undefined },
+    );
     const headers = new Headers({ "Content-Type": "text/html; charset=utf-8" });
     if (c.req.query("download") === "1") {
       const slug =

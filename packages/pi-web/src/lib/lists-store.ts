@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { api, type UiStateResponse } from "@/lib/api";
+import { formatRelative, getLocale, type Locale, t } from "@/lib/i18n";
 import type { RunningSessions, SessionSummary } from "@/shared/types";
 
 interface ListsState {
@@ -59,16 +60,9 @@ export const useLists = create<ListsState>((set, get) => ({
   },
 }));
 
-export function relativeTime(ms: number): string {
-  const diff = Date.now() - ms;
-  const minutes = Math.round(diff / 60_000);
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d`;
-  return new Date(ms).toLocaleDateString();
+/** Relative timestamp ("3 minutes ago") for a session list row; kept as an alias of `formatRelative`. */
+export function relativeTime(ms: number, locale: Locale = getLocale()): string {
+  return formatRelative(new Date(ms), locale);
 }
 
 export function projectLabel(cwd: string): string {
@@ -82,8 +76,11 @@ export function projectLabel(cwd: string): string {
     : last;
 }
 
-export const SHORTcuts: Record<string, string> = {
-  "Ctrl+Alt+N": "New session",
-  "Ctrl+K": "Focus search",
-  Esc: "Stop generating",
-};
+/** Keyboard shortcut labels for the session list, in the given (or current) locale. */
+export function shortcutLabels(locale: Locale = getLocale()): Record<string, string> {
+  return {
+    "Ctrl+Alt+N": t("session.shortcuts.newSession", undefined, locale),
+    "Ctrl+K": t("session.shortcuts.focusSearch", undefined, locale),
+    Esc: t("session.shortcuts.stopGenerating", undefined, locale),
+  };
+}

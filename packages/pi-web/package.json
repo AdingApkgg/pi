@@ -42,8 +42,9 @@
     "typecheck": "bun run typegen && bun check --no-script -p tsconfig.json && bun check --no-script -p tsconfig.app.json",
     "lint": "biome check .",
     "format": "biome format --write .",
-    "check": "biome check . && bun run typecheck",
+    "check": "biome check . && bun run typecheck && bun run check:i18n && bun run test",
     "test": "bun test --parallel",
+    "check:i18n": "bun scripts/check-i18n.ts src",
     "clean": "rm -rf build .react-router"
   },
   "dependencies": {

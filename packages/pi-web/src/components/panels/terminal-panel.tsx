@@ -6,6 +6,7 @@ import { Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { getLocale, t, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { TerminalEvent } from "@/shared/types";
 
@@ -27,6 +28,7 @@ export function TerminalView({ terminalId, active }: TerminalViewProps) {
 
   useEffect(() => {
     if (!host.current || term.current) return;
+    const locale = getLocale();
     const instance = new Terminal({
       cursorBlink: true,
       fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
@@ -56,15 +58,21 @@ export function TerminalView({ terminalId, active }: TerminalViewProps) {
         instance.write(event.data);
       } else if (event.type === "exit") {
         instance.write(
-          `\r\n\x1b[90m[process exited${event.exitCode !== undefined ? ` with code ${event.exitCode}` : ""}]\x1b[0m\r\n`,
+          `\r\n\x1b[90m${
+            event.exitCode === undefined
+              ? t("session.terminal.processExited", undefined, locale)
+              : t("session.terminal.processExitedWithCode", { code: event.exitCode }, locale)
+          }\x1b[0m\r\n`,
         );
       } else if (event.type === "closed") {
-        instance.write("\r\n\x1b[90m[terminal closed]\x1b[0m\r\n");
+        instance.write(`\r\n\x1b[90m${t("session.terminal.closed", undefined, locale)}\x1b[0m\r\n`);
       }
     };
     source.onerror = () => {
       if (source.readyState === EventSource.CLOSED)
-        instance.write("\r\n\x1b[31m[connection lost]\x1b[0m\r\n");
+        instance.write(
+          `\r\n\x1b[31m${t("session.terminal.connectionLost", undefined, locale)}\x1b[0m\r\n`,
+        );
     };
 
     const onData = instance.onData((data) => {
@@ -133,6 +141,7 @@ export function TerminalPanel({
   onClose,
   onSelect,
 }: TerminalPanelProps) {
+  const [locale] = useLocale();
   return (
     <div className="bg-background flex h-full flex-col">
       <div className="bg-muted/40 flex items-center gap-1 overflow-x-auto border-b px-1 py-1">
@@ -152,7 +161,7 @@ export function TerminalPanel({
               type="button"
               onClick={() => onClose(terminal.id)}
               className="hover:bg-accent absolute -top-1 -right-1 hidden size-3.5 items-center justify-center rounded-full border bg-background group-hover:flex"
-              aria-label="Close terminal"
+              aria-label={t("session.terminal.close", undefined, locale)}
             >
               <span className="text-[9px] leading-none">×</span>
             </button>
@@ -163,7 +172,7 @@ export function TerminalPanel({
           size="icon"
           className="size-6"
           onClick={onCreate}
-          aria-label="New terminal"
+          aria-label={t("session.terminal.new", undefined, locale)}
         >
           <Plus className="size-3.5" />
         </Button>
@@ -173,7 +182,7 @@ export function TerminalPanel({
             size="icon"
             className="size-6"
             onClick={() => onClose(activeId)}
-            aria-label="Close terminal"
+            aria-label={t("session.terminal.close", undefined, locale)}
           >
             <Trash2 className="size-3.5" />
           </Button>
@@ -182,9 +191,9 @@ export function TerminalPanel({
       <div className="min-h-0 flex-1 bg-black text-[0.9rem]">
         {terminals.length === 0 && (
           <div className="text-muted-foreground flex h-full items-center justify-center gap-2 text-sm">
-            No terminal open.{" "}
+            {t("session.terminal.none", undefined, locale)}
             <Button size="sm" variant="secondary" onClick={onCreate}>
-              Open terminal
+              {t("session.terminal.open", undefined, locale)}
             </Button>
           </div>
         )}

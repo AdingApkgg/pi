@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { t, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { GitFileStatus, GitStatusResponse } from "@/shared/types";
 
@@ -28,6 +29,7 @@ const STATUS_COLOR: Record<GitFileStatus["status"], string> = {
 /** Working-tree status with a read-only diff viewer. */
 export function GitPanel({ cwd }: { cwd: string }) {
   const [status, setStatus] = useState<GitStatusResponse | null>(null);
+  const [locale] = useLocale();
   const [selected, setSelected] = useState<GitFileStatus | null>(null);
   const [staged, setStaged] = useState(false);
   const [diff, setDiff] = useState<string | null>(null);
@@ -87,7 +89,9 @@ export function GitPanel({ cwd }: { cwd: string }) {
     return (
       <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 p-6 text-sm">
         <GitCommitHorizontal className="size-6" />
-        {loading ? "Loading…" : "Not a git repository"}
+        {loading
+          ? t("common.loading", undefined, locale)
+          : t("session.git.notRepo", undefined, locale)}
       </div>
     );
   }
@@ -109,14 +113,16 @@ export function GitPanel({ cwd }: { cwd: string }) {
             size="icon"
             className="ml-auto size-6"
             onClick={() => setVersion((v) => v + 1)}
-            aria-label="Refresh"
+            aria-label={t("common.refresh", undefined, locale)}
           >
             <RefreshCw className="size-3" />
           </Button>
         </div>
         <div className="min-h-0 flex-1 overflow-auto py-1">
           {status.files.length === 0 && (
-            <p className="text-muted-foreground px-3 py-2 text-xs">Working tree clean</p>
+            <p className="text-muted-foreground px-3 py-2 text-xs">
+              {t("session.git.clean", undefined, locale)}
+            </p>
           )}
           {status.files.map((file) => (
             <button
@@ -153,12 +159,16 @@ export function GitPanel({ cwd }: { cwd: string }) {
                   checked={staged}
                   onChange={(e) => setStaged(e.target.checked)}
                 />{" "}
-                staged
+                {t("session.git.staged", undefined, locale)}
               </label>
             )}
           </div>
         )}
-        {!diff && selected && <p className="text-muted-foreground p-6 text-xs">Loading diff…</p>}
+        {!diff && selected && (
+          <p className="text-muted-foreground p-6 text-xs">
+            {t("session.git.loadingDiff", undefined, locale)}
+          </p>
+        )}
         {diff && (
           <pre className="overflow-auto font-mono text-xs leading-5 whitespace-pre">
             {rows.map((line, index) => (

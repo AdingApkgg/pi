@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DEBUG_LIMIT, debugEvents, useDebugStore } from "@/lib/debug-store";
+import { t, useLocale } from "@/lib/i18n";
 import type { SessionSnapshot } from "@/lib/session-store";
 import { cn } from "@/lib/utils";
 import type { AgentState } from "@/shared/types";
@@ -41,6 +42,7 @@ export function DebugPanel(props: DebugPanelProps): React.ReactNode {
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [follow, setFollow] = useState(true);
   const [showState, setShowState] = useState(false);
+  const [locale] = useLocale();
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const lastSeq = events.at(-1)?.seq ?? 0;
@@ -54,9 +56,9 @@ export function DebugPanel(props: DebugPanelProps): React.ReactNode {
     const text = JSON.stringify(events, null, 2);
     try {
       await navigator.clipboard.writeText(text);
-      toast.success(`Copied ${events.length} events`);
+      toast.success(t("session.debug.copied", { count: events.length }, locale));
     } catch {
-      toast.error("Clipboard unavailable");
+      toast.error(t("session.debug.clipboardUnavailable", undefined, locale));
     }
   };
 
@@ -71,15 +73,19 @@ export function DebugPanel(props: DebugPanelProps): React.ReactNode {
   return (
     <div className={cn("bg-background flex h-full min-h-0 flex-col border-t text-xs", className)}>
       <div className="bg-muted/40 flex items-center gap-2 border-b px-2 py-1">
-        <span className="font-semibold">Debug</span>
+        <span className="font-semibold">{t("session.debug.title", undefined, locale)}</span>
         <Badge
           variant={connection === "open" ? "secondary" : "outline"}
           className="h-5 text-[10px]"
         >
-          {connection ?? "unknown"}
+          {connection ?? t("common.unknown", undefined, locale)}
         </Badge>
         <span className="text-muted-foreground tabular-nums">
-          {events.length}/{DEBUG_LIMIT} · last seq {lastSeq}
+          {t(
+            "session.debug.lastSeq",
+            { count: events.length, limit: DEBUG_LIMIT, seq: lastSeq },
+            locale,
+          )}
         </span>
         <span className="flex-1" />
         <Button
@@ -88,14 +94,14 @@ export function DebugPanel(props: DebugPanelProps): React.ReactNode {
           onClick={() => setFollow((f) => !f)}
           aria-pressed={follow}
         >
-          Follow
+          {t("session.debug.follow", undefined, locale)}
         </Button>
         <Button
           variant="ghost"
           size="icon-xs"
           onClick={() => setShowState((v) => !v)}
-          aria-label="Toggle state JSON"
-          title="Agent state JSON"
+          aria-label={t("session.debug.toggleState", undefined, locale)}
+          title={t("session.debug.stateTitle", undefined, locale)}
         >
           <ChevronRight className={cn("size-3.5 transition-transform", showState && "rotate-90")} />
         </Button>
@@ -103,8 +109,8 @@ export function DebugPanel(props: DebugPanelProps): React.ReactNode {
           variant="ghost"
           size="icon-xs"
           onClick={() => void copy()}
-          aria-label="Copy as JSON"
-          title="Copy as JSON"
+          aria-label={t("session.debug.copyJson", undefined, locale)}
+          title={t("session.debug.copyJson", undefined, locale)}
           disabled={events.length === 0}
         >
           <Copy className="size-3.5" />
@@ -113,8 +119,8 @@ export function DebugPanel(props: DebugPanelProps): React.ReactNode {
           variant="ghost"
           size="icon-xs"
           onClick={() => useDebugStore.getState().clear(sessionId)}
-          aria-label="Clear"
-          title="Clear"
+          aria-label={t("common.clear", undefined, locale)}
+          title={t("common.clear", undefined, locale)}
         >
           <Trash2 className="size-3.5" />
         </Button>
@@ -129,7 +135,9 @@ export function DebugPanel(props: DebugPanelProps): React.ReactNode {
         }}
       >
         {events.length === 0 && (
-          <p className="text-muted-foreground p-3">No events recorded yet for this session.</p>
+          <p className="text-muted-foreground p-3">
+            {t("session.debug.noEvents", undefined, locale)}
+          </p>
         )}
         {events.map((record) => {
           const isOpen = expanded.has(record.seq);
@@ -174,7 +182,7 @@ export function DebugPanel(props: DebugPanelProps): React.ReactNode {
 
       {showState && (
         <pre className="bg-muted/30 text-muted-foreground max-h-48 overflow-auto border-t px-3 py-2 whitespace-pre">
-          {state ? JSON.stringify(state, null, 2) : "No AgentState yet."}
+          {state ? JSON.stringify(state, null, 2) : t("session.debug.noState", undefined, locale)}
         </pre>
       )}
     </div>

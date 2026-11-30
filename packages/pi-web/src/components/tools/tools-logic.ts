@@ -1,3 +1,4 @@
+import { type Locale, t } from "@/lib/i18n";
 import type {
   McpScope,
   McpServerConfig,
@@ -51,15 +52,21 @@ export function parseLines(text: string): string[] {
     .filter(Boolean);
 }
 
-/** `KEY=VALUE` per line; `export KEY=VALUE` is tolerated. */
-export function parseEnvLines(text: string): { env: Record<string, string>; error?: string } {
+/** `KEY=VALUE` per line; `export KEY=VALUE` is tolerated. Error messages are localized (en by default). */
+export function parseEnvLines(
+  text: string,
+  locale?: Locale,
+): { env: Record<string, string>; error?: string } {
   const env: Record<string, string> = {};
   for (const line of parseLines(text)) {
     const match = /^(?:export\s+)?([^=\s]+)\s*=(.*)$/.exec(line);
-    if (!match) return { env, error: `Environment line "${line}" must look like KEY=VALUE` };
+    if (!match) {
+      return { env, error: t("settings.tools.logic.envLine", { line }, locale) };
+    }
     const [, key, value] = match;
-    if (!ENV_KEY.test(key))
-      return { env, error: `"${key}" is not a valid environment variable name` };
+    if (!ENV_KEY.test(key)) {
+      return { env, error: t("settings.tools.logic.invalidEnvName", { name: key }, locale) };
+    }
     env[key] = stripQuotes(value.trim());
   }
   return { env };
@@ -82,8 +89,11 @@ export function envToText(env: Record<string, string> | undefined): string {
     .join("\n");
 }
 
-/** Either a JSON object or `Name: Value` lines. */
-export function parseHeaderLines(text: string): {
+/** Either a JSON object or `Name: Value` lines. Error messages are localized (en by default). */
+export function parseHeaderLines(
+  text: string,
+  locale?: Locale,
+): {
   headers: Record<string, string>;
   error?: string;
 } {
@@ -96,19 +106,30 @@ export function parseHeaderLines(text: string): {
     } catch (error) {
       return {
         headers: {},
-        error: `Headers are not valid JSON: ${error instanceof Error ? error.message : String(error)}`,
+        error: t(
+          "settings.tools.logic.headersInvalidJson",
+          { message: error instanceof Error ? error.message : String(error) },
+          locale,
+        ),
       };
     }
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return { headers: {}, error: "Headers JSON must be an object of name → value" };
+      return { headers: {}, error: t("settings.tools.logic.headersObject", undefined, locale) };
     }
     const headers: Record<string, string> = {};
     for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") {
-        return { headers: {}, error: `Header "${key}" must be a string` };
+        return {
+          headers: {},
+          error: t("settings.tools.logic.headerString", { name: key }, locale),
+        };
       }
-      if (!HEADER_NAME.test(key))
-        return { headers: {}, error: `"${key}" is not a valid header name` };
+      if (!HEADER_NAME.test(key)) {
+        return {
+          headers: {},
+          error: t("settings.tools.logic.invalidHeaderName", { name: key }, locale),
+        };
+      }
       headers[key] = String(value);
     }
     return { headers };
@@ -116,11 +137,16 @@ export function parseHeaderLines(text: string): {
   const headers: Record<string, string> = {};
   for (const line of parseLines(text)) {
     const index = line.indexOf(":");
-    if (index <= 0)
-      return { headers: {}, error: `Header line "${line}" must look like Name: Value` };
+    if (index <= 0) {
+      return { headers: {}, error: t("settings.tools.logic.headerLine", { line }, locale) };
+    }
     const key = line.slice(0, index).trim();
-    if (!HEADER_NAME.test(key))
-      return { headers: {}, error: `"${key}" is not a valid header name` };
+    if (!HEADER_NAME.test(key)) {
+      return {
+        headers: {},
+        error: t("settings.tools.logic.invalidHeaderName", { name: key }, locale),
+      };
+    }
     headers[key] = line.slice(index + 1).trim();
   }
   return { headers };
@@ -153,44 +179,66 @@ export type FormResult =
   | { config: McpServerConfig; name: string; scope: McpScope }
   | { error: string };
 
-/** Builds the request body from the form. Returns the first problem found, if any. */
-export function configFromForm(form: McpFormState): FormResult {
+/** Builds the request body from the form. Returns the first problem found, if any (localized, en by default). */
+export function configFromForm(form: McpFormState, locale?: Locale): FormResult {
   const name = form.name.trim();
-  if (!name) return { error: "Name is required" };
-  if (name.length > 100) return { error: "Name must be at most 100 characters" };
+  if (!name) return { error: t("settings.tools.logic.nameRequired", undefined, locale) };
+  if (name.length > 100) {
+    return { error: t("settings.tools.logic.nameTooLong", undefined, locale) };
+  }
   const config: McpServerConfig = { type: form.transport };
   if (form.transport === "stdio") {
     const command = form.command.trim();
-    if (!command) return { error: "Command is required for stdio servers" };
-    if (command.length > 4096) return { error: "Command is too long" };
+    if (!command) {
+      return { error: t("settings.tools.logic.commandRequired", undefined, locale) };
+    }
+    if (command.length > 4096) {
+      return { error: t("settings.tools.logic.commandTooLong", undefined, locale) };
+    }
     config.command = command;
     const args = parseLines(form.argsText);
-    if (args.length > 256) return { error: "Too many arguments (max 256)" };
+    if (args.length > 256) {
+      return { error: t("settings.tools.logic.tooManyArgs", undefined, locale) };
+    }
     if (args.length) config.args = args;
-    const { env, error } = parseEnvLines(form.envText);
+    const { env, error } = parseEnvLines(form.envText, locale);
     if (error) return { error };
     if (Object.keys(env).length) config.env = env;
     const cwd = form.cwd.trim();
     if (cwd) {
-      if (cwd.length > 4096 || cwd.includes("\0")) return { error: "Working directory is invalid" };
+      if (cwd.length > 4096 || cwd.includes("\0")) {
+        return { error: t("settings.tools.logic.invalidCwd", undefined, locale) };
+      }
       config.cwd = cwd;
     }
   } else {
     const url = form.url.trim();
-    if (!url) return { error: `URL is required for ${form.transport.toUpperCase()} servers` };
-    if (!/^https?:\/\//i.test(url)) return { error: "URL must start with http:// or https://" };
+    if (!url) {
+      return {
+        error: t(
+          "settings.tools.logic.urlRequired",
+          { transport: form.transport.toUpperCase() },
+          locale,
+        ),
+      };
+    }
+    if (!/^https?:\/\//i.test(url)) {
+      return { error: t("settings.tools.logic.urlScheme", undefined, locale) };
+    }
     config.url = url;
-    const { headers, error } = parseHeaderLines(form.headersText);
+    const { headers, error } = parseHeaderLines(form.headersText, locale);
     if (error) return { error };
     if (Object.keys(headers).length) config.headers = headers;
   }
   const timeoutText = form.timeoutText.trim();
   if (timeoutText) {
-    if (!/^\d+$/.test(timeoutText))
-      return { error: "Timeout must be a whole number of milliseconds" };
+    if (!/^\d+$/.test(timeoutText)) {
+      return { error: t("settings.tools.logic.timeoutInteger", undefined, locale) };
+    }
     const timeout = Number(timeoutText);
-    if (timeout <= 0 || timeout > 600_000)
-      return { error: "Timeout must be between 1 and 600000 ms" };
+    if (timeout <= 0 || timeout > 600_000) {
+      return { error: t("settings.tools.logic.timeoutRange", undefined, locale) };
+    }
     config.timeout = timeout;
   }
   return { config, name, scope: form.scope };
@@ -212,15 +260,22 @@ export function mergeConfig(
 /** Parses the JSON quick-edit textarea. Accepts a bare server config or `{ name, config }`. */
 export function parseJsonConfig(
   text: string,
+  locale?: Locale,
 ): { config: McpServerConfig; name?: string } | { error: string } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
   } catch (error) {
-    return { error: `Invalid JSON: ${error instanceof Error ? error.message : String(error)}` };
+    return {
+      error: t(
+        "settings.tools.logic.invalidJson",
+        { message: error instanceof Error ? error.message : String(error) },
+        locale,
+      ),
+    };
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { error: "JSON must be an object" };
+    return { error: t("settings.tools.logic.jsonObject", undefined, locale) };
   }
   const record = parsed as Record<string, unknown>;
   const nested = record.config;
@@ -247,12 +302,19 @@ export function scopeLabel(scope: McpScope): string {
   return scope === "user" ? "user" : "project";
 }
 
-/** Human summary of a test result for toasts and row hints. */
-export function summarizeTestResult(result: McpTestResult): string {
-  if (!result.ok) return result.error ? `Failed: ${firstLine(result.error)}` : "Failed";
+/** Human summary of a test result for toasts and row hints (localized, en by default). */
+export function summarizeTestResult(result: McpTestResult, locale?: Locale): string {
+  if (!result.ok) {
+    return result.error
+      ? t("settings.tools.logic.testFailedWith", { message: firstLine(result.error) }, locale)
+      : t("settings.tools.logic.testFailed", undefined, locale);
+  }
   const count = result.tools.length;
-  const server = result.serverInfo?.name ? `${result.serverInfo.name}` : "server";
-  return `${server}: ${count} tool${count === 1 ? "" : "s"} (${Math.round(result.durationMs)} ms)`;
+  const server = result.serverInfo?.name ?? t("settings.tools.logic.server", undefined, locale);
+  const ms = Math.round(result.durationMs);
+  return count === 1
+    ? t("settings.tools.logic.toolsOne", { server, ms }, locale)
+    : t("settings.tools.logic.toolsMany", { server, count, ms }, locale);
 }
 
 export function firstLine(text: string): string {

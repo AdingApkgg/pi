@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api } from "@/lib/api";
+import { formatCompact, t, thinkingLevelLabel, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { ModelOption } from "@/shared/types";
 
@@ -74,6 +75,7 @@ export function ModelPicker(props: {
   const models = useModels((s) => s.models);
   const enabled = useModels((s) => s.enabled);
   const load = useModels((s) => s.load);
+  const [locale] = useLocale();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
 
@@ -118,7 +120,11 @@ export function ModelPicker(props: {
             className={cn("gap-1 px-2 font-normal", size === "sm" && "h-7 text-xs")}
           >
             <span className="max-w-[22ch] truncate">
-              {current ? current.name : modelId ? `${provider}/${modelId}` : "Select model"}
+              {current
+                ? current.name
+                : modelId
+                  ? `${provider}/${modelId}`
+                  : t("session.modelPicker.selectModel", undefined, locale)}
             </span>
             <ChevronsUpDown className="text-muted-foreground size-3" />
           </Button>
@@ -130,16 +136,20 @@ export function ModelPicker(props: {
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search models"
+              placeholder={t("session.modelPicker.searchModels", undefined, locale)}
               className="h-9 rounded-none border-0 pl-8 shadow-none"
             />
           </div>
           <div className="max-h-80 overflow-y-auto p-1">
             {!models && (
-              <p className="text-muted-foreground px-2 py-4 text-center text-xs">Loading…</p>
+              <p className="text-muted-foreground px-2 py-4 text-center text-xs">
+                {t("common.loading", undefined, locale)}
+              </p>
             )}
             {models && visible.length === 0 && (
-              <p className="text-muted-foreground px-2 py-4 text-center text-xs">No models</p>
+              <p className="text-muted-foreground px-2 py-4 text-center text-xs">
+                {t("session.modelPicker.noModels", undefined, locale)}
+              </p>
             )}
             {visible.map(([group, list]) => (
               <div key={group}>
@@ -166,7 +176,7 @@ export function ModelPicker(props: {
                       />
                       <span className="min-w-0 flex-1 truncate">{model.name}</span>
                       <span className="text-muted-foreground shrink-0 text-[10px] tabular-nums">
-                        {formatWindow(model.contextWindow)}
+                        {model.contextWindow ? formatCompact(model.contextWindow, locale) : ""}
                       </span>
                     </button>
                   );
@@ -184,20 +194,28 @@ export function ModelPicker(props: {
               size={size}
               className={cn("px-2 font-normal", size === "sm" && "h-7 text-xs")}
             >
-              <span className="capitalize">{thinkingLevel ?? "thinking"}</span>
+              <span>
+                {thinkingLevel
+                  ? thinkingLevelLabel(thinkingLevel, locale)
+                  : t("session.modelPicker.thinking", undefined, locale)}
+              </span>
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align={align}>
-            <DropdownMenuLabel>Reasoning effort</DropdownMenuLabel>
+            <DropdownMenuLabel>
+              {t("session.modelPicker.reasoningEffort", undefined, locale)}
+            </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuRadioGroup
               value={thinkingLevel ?? ""}
               onValueChange={(value) => void onThinking(value === "" ? null : value)}
             >
-              <DropdownMenuRadioItem value="">Default</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="">
+                {t("common.default", undefined, locale)}
+              </DropdownMenuRadioItem>
               {levels.map((level) => (
-                <DropdownMenuRadioItem key={level} value={level} className="capitalize">
-                  {level}
+                <DropdownMenuRadioItem key={level} value={level}>
+                  {thinkingLevelLabel(level, locale)}
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
@@ -206,12 +224,6 @@ export function ModelPicker(props: {
       )}
     </div>
   );
-}
-
-function formatWindow(tokens: number): string {
-  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(0)}M`;
-  if (tokens >= 1000) return `${Math.round(tokens / 1000)}k`;
-  return tokens ? String(tokens) : "";
 }
 
 /** Hook for pages that need the full models list without the picker UI. */

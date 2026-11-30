@@ -30,6 +30,7 @@ import { useAgentStream } from "@/hooks/use-agent-stream";
 import { api, loaderFetch } from "@/lib/api";
 import { branchApi } from "@/lib/api-branch";
 import { useBranchStore } from "@/lib/branch-store";
+import { getLocale, t, useLocale } from "@/lib/i18n";
 import { useLists } from "@/lib/lists-store";
 import { useSessionStore } from "@/lib/session-store";
 import { useUnreadStore } from "@/lib/unread-store";
@@ -46,7 +47,12 @@ export async function loader({ request, params }: { request: Request; params: { 
   } catch (error) {
     const status =
       error instanceof Error && "status" in error ? (error as { status: number }).status : 500;
-    throw new Response(status === 404 ? "Session not found" : "Failed to load session", { status });
+    throw new Response(
+      status === 404
+        ? t("session.session.notFound", undefined, getLocale())
+        : t("session.session.loadFailed", undefined, getLocale()),
+      { status },
+    );
   }
 }
 
@@ -54,6 +60,7 @@ export default function Component() {
   useGlobalShortcuts();
   const { id, detail } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
+  const [locale] = useLocale();
   const session = detail.session;
   const store = useSessionStore(id);
   const isStreaming = store((s) => s.isStreaming);
@@ -160,8 +167,7 @@ export default function Component() {
   };
 
   const remove = async () => {
-    if (!window.confirm(`Delete session "${session.name}"? This removes its transcript file.`))
-      return;
+    if (!window.confirm(t("session.session.deleteConfirm", { name: session.name }, locale))) return;
     try {
       await api.sessions.delete(id);
       navigate("/sessions");
@@ -177,7 +183,7 @@ export default function Component() {
       try {
         const result = await branchApi.navigateTree(id, targetId);
         if (!result.accepted) {
-          toast.info("Navigation cancelled");
+          toast.info(t("session.session.navigationCancelled", undefined, locale));
           return;
         }
         const [fresh, agentState] = await Promise.all([
@@ -211,18 +217,18 @@ export default function Component() {
       try {
         const entryId = await branchApi.entryIdFor(id, message);
         if (!entryId) {
-          toast.error("Could not locate this message in the session tree");
+          toast.error(t("session.session.locateFailed", undefined, locale));
           return;
         }
         if (action === "fork") {
           const forked = await branchApi.fork(id, entryId);
-          toast.success("Forked into a new session");
+          toast.success(t("session.session.forked", undefined, locale));
           navigate(`/sessions/${encodeURIComponent(forked.sessionId)}`);
           return;
         }
         const branched = await branchApi.branch(id, entryId);
         if (branched.cancelled) {
-          toast.info("Edit cancelled");
+          toast.info(t("session.session.editCancelled", undefined, locale));
           return;
         }
         useBranchStore
@@ -239,7 +245,9 @@ export default function Component() {
   );
 
   const openExport = (download: boolean) => {
-    const url = branchApi.exportUrl(id, download);
+    const base = branchApi.exportUrl(id, download);
+    // The export is rendered server-side; tell it which locale to render the fixed labels in.
+    const url = `${base}${base.includes("?") ? "&" : "?"}locale=${encodeURIComponent(locale)}`;
     if (!download) {
       window.open(url, "_blank", "noopener");
       return;
@@ -279,7 +287,7 @@ export default function Component() {
               type="button"
               className="hover:bg-accent flex min-w-0 items-center gap-1 rounded px-1 py-0.5 text-left"
               onClick={() => setRenaming(true)}
-              title="Rename"
+              title={t("session.sidebar.rename", undefined, locale)}
             >
               <span className="truncate text-sm font-medium">
                 {state?.sessionName || session.name}
@@ -296,7 +304,7 @@ export default function Component() {
           <span className="flex-1" />
           {isStreaming && (
             <Badge variant="secondary" className="text-[10px]">
-              streaming
+              {t("session.session.streaming", undefined, locale)}
             </Badge>
           )}
           {connection !== "open" && (
@@ -306,7 +314,7 @@ export default function Component() {
           )}
           {state?.isCompacting && (
             <Badge variant="secondary" className="text-[10px]">
-              compacting
+              {t("session.session.compacting", undefined, locale)}
             </Badge>
           )}
           {state?.model && (
@@ -332,15 +340,19 @@ export default function Component() {
                 variant="ghost"
                 size="icon"
                 className="size-7"
-                aria-label="Export session"
-                title="Export session"
+                aria-label={t("session.session.exportSession", undefined, locale)}
+                title={t("session.session.exportSession", undefined, locale)}
               >
                 <Download className="size-3.5" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => openExport(false)}>Export HTML</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => openExport(true)}>Download HTML</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => openExport(false)}>
+                {t("session.session.exportHtml", undefined, locale)}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => openExport(true)}>
+                {t("session.session.downloadHtml", undefined, locale)}
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <Button
@@ -349,8 +361,8 @@ export default function Component() {
             className="size-7"
             onClick={() => setShowDebug((value) => !value)}
             aria-pressed={showDebug}
-            aria-label="Toggle debug panel"
-            title="Debug panel"
+            aria-label={t("session.session.toggleDebug", undefined, locale)}
+            title={t("session.session.debugPanel", undefined, locale)}
           >
             <Bug className="size-3.5" />
           </Button>
@@ -359,7 +371,7 @@ export default function Component() {
             size="icon"
             className="size-7"
             onClick={() => void remove()}
-            aria-label="Delete session"
+            aria-label={t("session.session.deleteSession", undefined, locale)}
           >
             <Trash2 className="size-3.5" />
           </Button>
@@ -374,7 +386,10 @@ export default function Component() {
                 onClick={() => void loadOlder()}
                 disabled={older.loading}
               >
-                <ArrowDown className="size-3" /> {older.loading ? "Loading…" : "Load earlier turns"}
+                <ArrowDown className="size-3" />{" "}
+                {older.loading
+                  ? t("common.loading", undefined, locale)
+                  : t("session.session.loadEarlierTurns", undefined, locale)}
               </Button>
             </div>
           )}
@@ -434,9 +449,9 @@ export function ErrorBoundary() {
   return (
     <div className="flex h-dvh items-center justify-center gap-3 p-6 text-sm">
       <PanelRight className="text-muted-foreground size-5" />
-      <span>Session unavailable.</span>
+      <span>{t("session.session.unavailable", undefined, getLocale())}</span>
       <Button asChild variant="link" className="p-0">
-        <a href="/sessions">Back to sessions</a>
+        <a href="/sessions">{t("common.backToSessions", undefined, getLocale())}</a>
       </Button>
     </div>
   );

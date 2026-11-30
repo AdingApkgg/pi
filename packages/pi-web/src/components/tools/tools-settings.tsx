@@ -48,6 +48,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiRequestError } from "@/lib/api";
 import { toolsApi } from "@/lib/api-tools";
+import { type MessageKey, t, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type {
   ExtensionView,
@@ -82,11 +83,47 @@ import {
   summarizeTestResult,
 } from "./tools-logic";
 
-const TABS = [
-  { value: "mcp", label: "MCP servers" },
-  { value: "skills", label: "Skills" },
-  { value: "plugins", label: "Plugins & extensions" },
+const TABS: { value: string; key: MessageKey }[] = [
+  { value: "mcp", key: "settings.tools.tab.mcp" },
+  { value: "skills", key: "settings.tools.tab.skills" },
+  { value: "plugins", key: "settings.tools.tab.plugins" },
 ];
+
+/** Display-name keys of scope badges; values outside this table are shown verbatim. */
+const SCOPE_KEYS: Record<string, MessageKey> = {
+  user: "settings.tools.scope.user",
+  project: "settings.tools.scope.project",
+  plugin: "settings.tools.scope.plugin",
+  settings: "settings.tools.scope.settings",
+  unknown: "common.unknown",
+};
+
+/** Display-name keys of skill-update item actions. */
+const ITEM_ACTION_KEYS: Record<string, MessageKey> = {
+  pulled: "settings.tools.itemAction.pulled",
+  updated: "settings.tools.itemAction.updated",
+  skipped: "settings.tools.itemAction.skipped",
+  none: "settings.tools.itemAction.none",
+  failed: "settings.tools.itemAction.failed",
+};
+
+type Translate = (key: MessageKey, params?: Record<string, string | number>) => string;
+
+/** Reactive translator bound to the current locale; re-renders the caller on change. */
+function useT(): { T: Translate; locale: ReturnType<typeof useLocale>[0] } {
+  const [locale] = useLocale();
+  const T = useCallback(
+    (key: MessageKey, params?: Record<string, string | number>) => t(key, params, locale),
+    [locale],
+  );
+  return { T, locale };
+}
+
+/** Translates `table[value]`, or returns `value` itself when it has no entry. */
+function labeled(table: Record<string, MessageKey>, value: string, T: Translate): string {
+  const key = table[value];
+  return key ? T(key) : value;
+}
 
 /* -------------------------------------------------------------------------------------------- */
 /* Shared helpers                                                                               */
@@ -111,6 +148,7 @@ function LoadingRow({ label }: { label: string }) {
 }
 
 function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const { T } = useT();
   return (
     <div
       role="alert"
@@ -120,7 +158,7 @@ function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void 
       <span className="min-w-0 flex-1">{message}</span>
       {onRetry && (
         <Button type="button" size="xs" variant="outline" onClick={onRetry}>
-          Retry
+          {T("common.retry")}
         </Button>
       )}
     </div>
@@ -137,6 +175,7 @@ function EmptyRow({ children }: { children: ReactNode }) {
 
 /** Output box for CLI-backed actions (install / update / delete). */
 function OutputBox({ result }: { result: SkillActionResult | PluginActionResult | null }) {
+  const { T } = useT();
   if (!result) return null;
   return (
     <div
@@ -149,7 +188,8 @@ function OutputBox({ result }: { result: SkillActionResult | PluginActionResult 
       role={result.ok ? "status" : "alert"}
     >
       <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words font-mono">
-        {result.output || (result.ok ? "Done." : "Failed without output.")}
+        {result.output ||
+          (result.ok ? T("settings.tools.done") : T("settings.tools.failedWithoutOutput"))}
       </pre>
       {"warnings" in result &&
         result.warnings?.map((warning, index) => (
@@ -171,7 +211,7 @@ function OutputBox({ result }: { result: SkillActionResult | PluginActionResult 
                       : "secondary"
                 }
               >
-                {item.action}
+                {labeled(ITEM_ACTION_KEYS, item.action, T)}
               </Badge>
               {item.detail && (
                 <span className="text-muted-foreground min-w-0 break-words">{item.detail}</span>
@@ -247,7 +287,12 @@ function useBusy() {
 }
 
 function ScopeBadge({ scope }: { scope: McpScope | "plugin" | "unknown" }) {
-  return <Badge variant={scope === "project" ? "secondary" : "outline"}>{scope}</Badge>;
+  const { T } = useT();
+  return (
+    <Badge variant={scope === "project" ? "secondary" : "outline"}>
+      {labeled(SCOPE_KEYS, scope, T)}
+    </Badge>
+  );
 }
 
 function StatusDot({
@@ -293,6 +338,7 @@ function ConfirmDialog({
   busy: boolean;
   onConfirm: () => void;
 }) {
+  const { T } = useT();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -303,7 +349,7 @@ function ConfirmDialog({
         <DialogFooter>
           <DialogClose asChild>
             <Button type="button" variant="outline" disabled={busy}>
-              Cancel
+              {T("common.cancel")}
             </Button>
           </DialogClose>
           <Button type="button" variant="destructive" disabled={busy} onClick={onConfirm}>
@@ -325,6 +371,7 @@ function ConfirmDialog({
  * follow the project directory typed at the top; user-scoped entries do not need it.
  */
 export function ToolsSettings() {
+  const { T } = useT();
   const [draft, setDraft] = useState("");
   const [cwd, setCwd] = useState<string | undefined>(undefined);
 
@@ -337,20 +384,18 @@ export function ToolsSettings() {
     <div className="space-y-4">
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Project directory</CardTitle>
-          <CardDescription>
-            Project-scoped servers, skills and extensions are read from this directory.
-          </CardDescription>
+          <CardTitle className="text-base">{T("settings.tools.projectDirectory")}</CardTitle>
+          <CardDescription>{T("settings.tools.projectDirectoryDescription")}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap items-end gap-2">
           <div className="min-w-[16rem] flex-1 space-y-1">
             <Label htmlFor="tools-project-cwd" className="text-xs">
-              Path
+              {T("common.path")}
             </Label>
             <Input
               id="tools-project-cwd"
               value={draft}
-              placeholder="/home/me/code/my-project"
+              placeholder="/home/me/code/my-project" // i18n-ignore example
               spellCheck={false}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
@@ -359,7 +404,7 @@ export function ToolsSettings() {
             />
           </div>
           <Button type="button" variant="outline" onClick={applyCwd}>
-            Apply
+            {T("common.apply")}
           </Button>
           <Button
             type="button"
@@ -370,7 +415,7 @@ export function ToolsSettings() {
               setCwd(undefined);
             }}
           >
-            Clear
+            {T("common.clear")}
           </Button>
         </CardContent>
       </Card>
@@ -379,7 +424,7 @@ export function ToolsSettings() {
         <TabsList className="flex h-auto w-full flex-wrap">
           {TABS.map((tab) => (
             <TabsTrigger key={tab.value} value={tab.value} className="flex-1">
-              {tab.label}
+              {T(tab.key)}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -404,6 +449,7 @@ export function ToolsSettings() {
 type McpEditor = { open: boolean; server?: McpServerView };
 
 function McpTab({ cwd }: { cwd?: string }) {
+  const { T, locale } = useT();
   const { data, error, loading, reload, setData } = useLoad<McpListResponse>(
     () => toolsApi.mcpList(cwd),
     cwd ?? "",
@@ -432,7 +478,14 @@ function McpTab({ cwd }: { cwd?: string }) {
             }
           : current,
       );
-      toast.success(`${result.server.enabled ? "Enabled" : "Disabled"} ${server.name}`);
+      toast.success(
+        T(
+          result.server.enabled
+            ? "settings.tools.mcp.enabledToast"
+            : "settings.tools.mcp.disabledToast",
+          { name: server.name },
+        ),
+      );
     });
 
   const test = (server: McpServerView) =>
@@ -443,8 +496,16 @@ function McpTab({ cwd }: { cwd?: string }) {
       }));
       const result = await toolsApi.mcpTest(server.name, { cwd, scope: server.scope });
       setTests((current) => ({ ...current, [keyOf(server)]: result }));
-      if (result.ok) toast.success(`${server.name}: ${result.tools.length} tools`);
-      else toast.error(`${server.name}: ${summarizeTestResult(result)}`);
+      if (result.ok) {
+        toast.success(
+          T("settings.tools.mcp.toolsCountToast", {
+            name: server.name,
+            count: result.tools.length,
+          }),
+        );
+      } else {
+        toast.error(`${server.name}: ${summarizeTestResult(result, locale)}`);
+      }
     });
 
   const remove = async () => {
@@ -461,7 +522,7 @@ function McpTab({ cwd }: { cwd?: string }) {
           : current,
       );
       setDeleting(null);
-      toast.success(`Deleted ${target.name}`);
+      toast.success(T("settings.tools.mcp.deletedToast", { name: target.name }));
     });
   };
 
@@ -475,7 +536,7 @@ function McpTab({ cwd }: { cwd?: string }) {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-          MCP servers
+          {T("settings.tools.tab.mcp")}
           <Button
             type="button"
             size="xs"
@@ -485,26 +546,28 @@ function McpTab({ cwd }: { cwd?: string }) {
             disabled={loading}
           >
             <RefreshCw className={cn(loading && "animate-spin")} aria-hidden />
-            Refresh
+            {T("common.refresh")}
           </Button>
           <Button type="button" size="xs" onClick={() => setEditor({ open: true })}>
             <Plus aria-hidden />
-            Add server
+            {T("settings.tools.mcp.addServer")}
           </Button>
         </CardTitle>
         <CardDescription className="break-words">
           {data
-            ? `User config: ${data.userPath}${data.projectPath ? ` · project: ${data.projectPath}` : ""}`
-            : "Loading configuration paths…"}
+            ? T("settings.tools.mcp.userConfig", { path: data.userPath }) +
+              (data.projectPath
+                ? ` · ${T("settings.tools.mcp.projectConfig", { path: data.projectPath })}`
+                : "")
+            : T("settings.tools.mcp.loadingPaths")}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {loading && !data && <LoadingRow label="Loading MCP servers…" />}
+        {loading && !data && <LoadingRow label={T("settings.tools.mcp.loadingServers")} />}
         {error && <ErrorBox message={error} onRetry={reload} />}
         {data && !data.projectEnabled && (
           <p className="text-amber-600 dark:text-amber-400 text-xs">
-            Project MCP configs are disabled by the `mcp.enableProjectConfig` setting; only user
-            servers apply.
+            {T("settings.tools.mcp.projectDisabledList")}
           </p>
         )}
         {data?.warnings.map((warning, index) => (
@@ -515,9 +578,7 @@ function McpTab({ cwd }: { cwd?: string }) {
             {warning}
           </p>
         ))}
-        {data && servers.length === 0 && (
-          <EmptyRow>No MCP servers configured. Add one to expose its tools to the agent.</EmptyRow>
-        )}
+        {data && servers.length === 0 && <EmptyRow>{T("settings.tools.mcp.empty")}</EmptyRow>}
         {servers.length > 0 && (
           <ul className="divide-y rounded-md border">
             {servers.map((server) => {
@@ -539,23 +600,20 @@ function McpTab({ cwd }: { cwd?: string }) {
                     <div className="flex flex-wrap items-center gap-2">
                       <StatusDot
                         state={state}
-                        label={
+                        label={T(
                           state === "ok"
-                            ? "reachable"
+                            ? "settings.tools.mcp.reachable"
                             : state === "error"
-                              ? "unreachable"
-                              : "not tested"
-                        }
+                              ? "settings.tools.mcp.unreachable"
+                              : "settings.tools.mcp.notTested",
+                        )}
                       />
                       <span className="truncate font-medium font-mono text-sm">{server.name}</span>
                       <Badge variant="outline">{server.transport}</Badge>
                       <ScopeBadge scope={server.scope} />
                       {shadowed && (
-                        <Badge
-                          variant="outline"
-                          title="A project server with the same name takes precedence"
-                        >
-                          shadowed
+                        <Badge variant="outline" title={T("settings.tools.mcp.shadowedTitle")}>
+                          {T("settings.tools.mcp.shadowed")}
                         </Badge>
                       )}
                     </div>
@@ -582,7 +640,12 @@ function McpTab({ cwd }: { cwd?: string }) {
                       checked={server.enabled}
                       disabled={busy.has(`toggle:${key}`)}
                       onCheckedChange={(checked) => toggle(server, checked)}
-                      aria-label={`${server.enabled ? "Disable" : "Enable"} ${server.name}`}
+                      aria-label={T(
+                        server.enabled
+                          ? "settings.tools.mcp.disableName"
+                          : "settings.tools.mcp.enableName",
+                        { name: server.name },
+                      )}
                     />
                     <Button
                       type="button"
@@ -590,8 +653,8 @@ function McpTab({ cwd }: { cwd?: string }) {
                       variant="ghost"
                       disabled={busy.has(`test:${key}`)}
                       onClick={() => test(server)}
-                      aria-label={`Test ${server.name}`}
-                      title="Test connection"
+                      aria-label={T("settings.tools.mcp.testName", { name: server.name })}
+                      title={T("settings.tools.mcp.testConnection")}
                     >
                       {busy.has(`test:${key}`) ? (
                         <LoaderCircle className="animate-spin" aria-hidden />
@@ -604,8 +667,8 @@ function McpTab({ cwd }: { cwd?: string }) {
                       size="icon-xs"
                       variant="ghost"
                       onClick={() => setEditor({ open: true, server })}
-                      aria-label={`Edit ${server.name}`}
-                      title="Edit"
+                      aria-label={T("settings.tools.mcp.editName", { name: server.name })}
+                      title={T("common.edit")}
                     >
                       <Pencil aria-hidden />
                     </Button>
@@ -614,8 +677,8 @@ function McpTab({ cwd }: { cwd?: string }) {
                       size="icon-xs"
                       variant="ghost"
                       onClick={() => setDeleting(server)}
-                      aria-label={`Delete ${server.name}`}
-                      title="Delete"
+                      aria-label={T("settings.tools.mcp.deleteName", { name: server.name })}
+                      title={T("common.delete")}
                     >
                       <Trash2 aria-hidden />
                     </Button>
@@ -625,7 +688,7 @@ function McpTab({ cwd }: { cwd?: string }) {
             })}
           </ul>
         )}
-        {resultPanel(tests, serversById)}
+        {resultPanel(tests, serversById, T)}
       </CardContent>
 
       <McpServerDialog
@@ -649,13 +712,11 @@ function McpTab({ cwd }: { cwd?: string }) {
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
-        title={`Delete ${deleting?.name ?? ""}?`}
+        title={T("settings.tools.mcp.deleteTitle", { name: deleting?.name ?? "" })}
         description={
-          deleting
-            ? `Removes the server from ${deleting.source}. A timestamped backup of the file is kept next to it.`
-            : ""
+          deleting ? T("settings.tools.mcp.deleteDescription", { source: deleting.source }) : ""
         }
-        confirmLabel="Delete"
+        confirmLabel={T("common.delete")}
         busy={busy.has(`delete:${deleting ? keyOf(deleting) : ""}`)}
         onConfirm={() => void remove()}
       />
@@ -663,7 +724,11 @@ function McpTab({ cwd }: { cwd?: string }) {
   );
 }
 
-function resultPanel(tests: Record<string, McpTestResult>, servers: Map<string, McpServerView>) {
+function resultPanel(
+  tests: Record<string, McpTestResult>,
+  servers: Map<string, McpServerView>,
+  T: Translate,
+) {
   const entries = Object.entries(tests);
   if (entries.length === 0) return null;
   return (
@@ -673,7 +738,10 @@ function resultPanel(tests: Record<string, McpTestResult>, servers: Map<string, 
         const title = server?.name ?? key;
         if (!result.ok) {
           return (
-            <ErrorBox key={key} message={`${title}: ${result.error || "connection failed"}`} />
+            <ErrorBox
+              key={key}
+              message={`${title}: ${result.error || T("settings.tools.mcp.connectionFailed")}`}
+            />
           );
         }
         return (
@@ -685,11 +753,15 @@ function resultPanel(tests: Record<string, McpTestResult>, servers: Map<string, 
                 ? ` — ${result.serverInfo.name}${result.serverInfo.version ? ` ${result.serverInfo.version}` : ""}`
                 : ""}
               <span className="text-muted-foreground ml-auto">
-                protocol {result.protocolVersion ?? "unknown"}
+                {T("settings.tools.mcp.protocol", {
+                  version: result.protocolVersion ?? T("common.unknown"),
+                })}
               </span>
             </p>
             {result.tools.length === 0 ? (
-              <p className="text-muted-foreground mt-1">Connected; the server exposes no tools.</p>
+              <p className="text-muted-foreground mt-1">
+                {T("settings.tools.mcp.connectedNoTools")}
+              </p>
             ) : (
               <ul className="mt-1 grid gap-1 sm:grid-cols-2">
                 {result.tools.map((tool) => (
@@ -727,6 +799,7 @@ function McpServerDialog({
   onOpenChange: (open: boolean) => void;
   onSaved: (server: McpServerView) => void;
 }) {
+  const { T, locale } = useT();
   const { server } = editor;
   const [form, setForm] = useState<McpFormState>(EMPTY_MCP_FORM);
   const [jsonMode, setJsonMode] = useState(false);
@@ -761,13 +834,13 @@ function McpServerDialog({
   /** Resolves the current dialog content into a request; returns an error message instead of throwing. */
   const resolve = (): { name: string; scope: McpScope; config: McpServerConfig } | string => {
     if (jsonMode) {
-      const parsed = parseJsonConfig(jsonText);
+      const parsed = parseJsonConfig(jsonText, locale);
       if ("error" in parsed) return parsed.error;
       const name = parsed.name ?? form.name.trim();
-      if (!name) return "Name is required";
+      if (!name) return T("settings.tools.logic.nameRequired");
       return { name, scope: form.scope, config: parsed.config };
     }
-    const built = configFromForm(form);
+    const built = configFromForm(form, locale);
     if ("error" in built) return built.error;
     return {
       name: built.name,
@@ -790,7 +863,10 @@ function McpServerDialog({
         cwd,
       });
       onSaved(result.server);
-      toast.success(`Saved ${result.server.name}${result.backup ? " (backup written)" : ""}`);
+      toast.success(
+        T("settings.tools.mcp.savedToast", { name: result.server.name }) +
+          (result.backup ? T("settings.tools.mcp.backupWritten") : ""),
+      );
       close();
     } catch (error) {
       setFormError(errorMessage(error));
@@ -824,28 +900,32 @@ function McpServerDialog({
     <Dialog open={editor.open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{isEdit ? `Edit ${server.name}` : "Add MCP server"}</DialogTitle>
+          <DialogTitle>
+            {isEdit ? `${T("common.edit")} ${server.name}` : T("settings.tools.mcp.addTitle")}
+          </DialogTitle>
           <DialogDescription>
             {form.transport === "stdio"
-              ? "Starts a local process and talks JSON-RPC over stdio."
-              : `${form.transport.toUpperCase()} server reached over HTTP.`}
+              ? T("settings.tools.mcp.stdioDescription")
+              : T("settings.tools.mcp.httpDescription", {
+                  transport: form.transport.toUpperCase(),
+                })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label htmlFor="mcp-name">Name</Label>
+              <Label htmlFor="mcp-name">{T("common.name")}</Label>
               <Input
                 id="mcp-name"
                 value={form.name}
-                placeholder="filesystem"
+                placeholder="filesystem" // i18n-ignore example
                 autoComplete="off"
                 onChange={(event) => update("name", event.target.value)}
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="mcp-scope">Scope</Label>
+              <Label htmlFor="mcp-scope">{T("settings.tools.mcp.scope")}</Label>
               <Select
                 value={form.scope}
                 onValueChange={(value) => update("scope", value as McpScope)}
@@ -857,15 +937,15 @@ function McpServerDialog({
                   {MCP_SCOPES.map((scope) => (
                     <SelectItem key={scope} value={scope} disabled={scope === "project" && !cwd}>
                       {scope === "user"
-                        ? "user (~/.omp/mcp.json)"
-                        : "project (<cwd>/.omp/mcp.json)"}
+                        ? T("settings.tools.mcp.scopeUser")
+                        : T("settings.tools.mcp.scopeProject")}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               {form.scope === "project" && !projectEnabled && (
                 <p className="text-amber-600 dark:text-amber-400 text-xs">
-                  Project MCP configs are disabled by settings; the server will not load.
+                  {T("settings.tools.mcp.projectDisabledDialog")}
                 </p>
               )}
             </div>
@@ -873,7 +953,7 @@ function McpServerDialog({
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label htmlFor="mcp-type">Type</Label>
+              <Label htmlFor="mcp-type">{T("settings.tools.mcp.type")}</Label>
               <Select
                 value={form.transport}
                 onValueChange={(value) => update("transport", value as McpTransport)}
@@ -885,22 +965,22 @@ function McpServerDialog({
                   {MCP_TRANSPORTS.map((transport) => (
                     <SelectItem key={transport} value={transport}>
                       {transport === "stdio"
-                        ? "stdio (local command)"
+                        ? T("settings.tools.mcp.transportStdio")
                         : transport === "http"
-                          ? "http (streamable)"
-                          : "sse (legacy)"}
+                          ? T("settings.tools.mcp.transportHttp")
+                          : T("settings.tools.mcp.transportSse")}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="mcp-timeout">Timeout (ms, optional)</Label>
+              <Label htmlFor="mcp-timeout">{T("settings.tools.mcp.timeout")}</Label>
               <Input
                 id="mcp-timeout"
                 value={form.timeoutText}
                 inputMode="numeric"
-                placeholder="default"
+                placeholder={T("settings.tools.mcp.timeoutPlaceholder")}
                 onChange={(event) => update("timeoutText", event.target.value)}
               />
             </div>
@@ -909,18 +989,18 @@ function McpServerDialog({
           {form.transport === "stdio" ? (
             <>
               <div className="space-y-1">
-                <Label htmlFor="mcp-command">Command</Label>
+                <Label htmlFor="mcp-command">{T("settings.tools.mcp.command")}</Label>
                 <Input
                   id="mcp-command"
                   value={form.command}
-                  placeholder="npx"
+                  placeholder="npx" // i18n-ignore example
                   autoComplete="off"
                   spellCheck={false}
                   onChange={(event) => update("command", event.target.value)}
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="mcp-args">Arguments (one per line)</Label>
+                <Label htmlFor="mcp-args">{T("settings.tools.mcp.arguments")}</Label>
                 <Textarea
                   id="mcp-args"
                   value={form.argsText}
@@ -932,21 +1012,21 @@ function McpServerDialog({
               </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-1">
-                  <Label htmlFor="mcp-cwd">Working directory (optional)</Label>
+                  <Label htmlFor="mcp-cwd">{T("settings.tools.mcp.workingDirectory")}</Label>
                   <Input
                     id="mcp-cwd"
                     value={form.cwd}
-                    placeholder="/path/to/project"
+                    placeholder="/path/to/project" // i18n-ignore example
                     spellCheck={false}
                     onChange={(event) => update("cwd", event.target.value)}
                   />
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="mcp-env">Environment (KEY=VALUE per line)</Label>
+                  <Label htmlFor="mcp-env">{T("settings.tools.mcp.environment")}</Label>
                   <Textarea
                     id="mcp-env"
                     value={form.envText}
-                    placeholder="API_KEY=…"
+                    placeholder="API_KEY=…" // i18n-ignore example
                     rows={3}
                     spellCheck={false}
                     onChange={(event) => update("envText", event.target.value)}
@@ -957,18 +1037,18 @@ function McpServerDialog({
           ) : (
             <>
               <div className="space-y-1">
-                <Label htmlFor="mcp-url">URL</Label>
+                <Label htmlFor="mcp-url">{T("settings.tools.mcp.url")}</Label>
                 <Input
                   id="mcp-url"
                   value={form.url}
-                  placeholder="https://example.com/mcp"
+                  placeholder="https://example.com/mcp" // i18n-ignore example
                   autoComplete="off"
                   spellCheck={false}
                   onChange={(event) => update("url", event.target.value)}
                 />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="mcp-headers">Headers (JSON or `Name: Value` per line)</Label>
+                <Label htmlFor="mcp-headers">{T("settings.tools.mcp.headers")}</Label>
                 <Textarea
                   id="mcp-headers"
                   value={form.headersText}
@@ -983,7 +1063,7 @@ function McpServerDialog({
 
           <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
             <Label htmlFor="mcp-json-mode" className="text-xs">
-              JSON quick edit
+              {T("settings.tools.mcp.jsonQuickEdit")}
             </Label>
             <Switch
               id="mcp-json-mode"
@@ -1027,7 +1107,7 @@ function McpServerDialog({
           </div>
           {jsonMode && (
             <div className="space-y-1">
-              <Label htmlFor="mcp-json">Server config JSON</Label>
+              <Label htmlFor="mcp-json">{T("settings.tools.mcp.serverConfigJson")}</Label>
               <Textarea
                 id="mcp-json"
                 value={jsonText}
@@ -1039,9 +1119,7 @@ function McpServerDialog({
                   setJsonError(null);
                 }}
               />
-              <p className="text-muted-foreground text-xs">
-                Everything in the object is stored as-is; unknown keys are rejected on save.
-              </p>
+              <p className="text-muted-foreground text-xs">{T("settings.tools.mcp.jsonNote")}</p>
             </div>
           )}
           {jsonError && <ErrorBox message={jsonError} />}
@@ -1061,7 +1139,9 @@ function McpServerDialog({
                 )}
               </div>
             ) : (
-              <ErrorBox message={testResult.error || "Connection failed"} />
+              <ErrorBox
+                message={testResult.error || T("settings.tools.mcp.connectionFailedCapital")}
+              />
             ))}
         </div>
 
@@ -1073,17 +1153,17 @@ function McpServerDialog({
             onClick={() => void test()}
           >
             {testing && <LoaderCircle className="animate-spin" aria-hidden />}
-            Test
+            {T("settings.tools.mcp.test")}
           </Button>
           <div className="flex gap-2">
             <DialogClose asChild>
               <Button type="button" variant="ghost" disabled={saving}>
-                Cancel
+                {T("common.cancel")}
               </Button>
             </DialogClose>
             <Button type="button" disabled={saving || testing} onClick={() => void save()}>
               {saving && <LoaderCircle className="animate-spin" aria-hidden />}
-              {isEdit ? "Save changes" : "Add server"}
+              {isEdit ? T("settings.tools.mcp.saveChanges") : T("settings.tools.mcp.addServer")}
             </Button>
           </div>
         </DialogFooter>
@@ -1097,6 +1177,7 @@ function McpServerDialog({
 /* -------------------------------------------------------------------------------------------- */
 
 function SkillsTab({ cwd }: { cwd?: string }) {
+  const { T } = useT();
   const { data, error, loading, reload, setData } = useLoad<SkillsListResponse>(
     () => toolsApi.skillsList(cwd),
     cwd ?? "",
@@ -1110,7 +1191,11 @@ function SkillsTab({ cwd }: { cwd?: string }) {
     run(`skill-toggle:${skill.path}`, async () => {
       if (enabled) await toolsApi.skillsEnable(skill.name, cwd);
       else await toolsApi.skillsDisable(skill.name, cwd);
-      toast.success(`${enabled ? "Enabled" : "Disabled"} skill ${skill.name}`);
+      toast.success(
+        T(enabled ? "settings.tools.skills.enabledToast" : "settings.tools.skills.disabledToast", {
+          name: skill.name,
+        }),
+      );
       reload();
     });
 
@@ -1119,8 +1204,8 @@ function SkillsTab({ cwd }: { cwd?: string }) {
       const response = await toolsApi.skillsUpdate(skill ? { path: skill.baseDir, cwd } : { cwd });
       setResult(response);
       reload();
-      if (response.ok) toast.success("Skills updated");
-      else toast.error("Some skills could not be updated");
+      if (response.ok) toast.success(T("settings.tools.skills.updated"));
+      else toast.error(T("settings.tools.skills.updateFailed"));
     });
 
   const remove = async () => {
@@ -1135,7 +1220,7 @@ function SkillsTab({ cwd }: { cwd?: string }) {
           : current,
       );
       setDeleting(null);
-      toast.success(`Deleted ${target.name}`);
+      toast.success(T("settings.tools.skills.deletedToast", { name: target.name }));
     });
   };
 
@@ -1145,7 +1230,7 @@ function SkillsTab({ cwd }: { cwd?: string }) {
     <Card>
       <CardHeader className="pb-3">
         <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-          Skills
+          {T("settings.tools.tab.skills")}
           <Button
             type="button"
             size="xs"
@@ -1155,7 +1240,7 @@ function SkillsTab({ cwd }: { cwd?: string }) {
             disabled={loading}
           >
             <RefreshCw className={cn(loading && "animate-spin")} aria-hidden />
-            Refresh
+            {T("common.refresh")}
           </Button>
           <Button
             type="button"
@@ -1169,25 +1254,19 @@ function SkillsTab({ cwd }: { cwd?: string }) {
             ) : (
               <Download aria-hidden />
             )}
-            Update all
+            {T("settings.tools.skills.updateAll")}
           </Button>
           <Button type="button" size="xs" onClick={() => setInstallOpen(true)}>
             <Plus aria-hidden />
-            Install
+            {T("settings.tools.skills.install")}
           </Button>
         </CardTitle>
-        <CardDescription>
-          Skills are markdown playbooks discovered from the agent and project skill directories.
-        </CardDescription>
+        <CardDescription>{T("settings.tools.skills.description")}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {loading && !data && <LoadingRow label="Loading skills…" />}
+        {loading && !data && <LoadingRow label={T("settings.tools.skills.loading")} />}
         {error && <ErrorBox message={error} onRetry={reload} />}
-        {data && skills.length === 0 && (
-          <EmptyRow>
-            No skills found. Install one or drop a folder with a SKILL.md into a skills directory.
-          </EmptyRow>
-        )}
+        {data && skills.length === 0 && <EmptyRow>{T("settings.tools.skills.empty")}</EmptyRow>}
         {data?.warnings.map((warning, index) => (
           <p
             key={`${warning}-${index}`}
@@ -1227,7 +1306,12 @@ function SkillsTab({ cwd }: { cwd?: string }) {
                     checked={!skill.disabled}
                     disabled={busy.has(`skill-toggle:${skill.path}`)}
                     onCheckedChange={(checked) => toggle(skill, checked)}
-                    aria-label={`${skill.disabled ? "Enable" : "Disable"} skill ${skill.name}`}
+                    aria-label={T(
+                      skill.disabled
+                        ? "settings.tools.skills.enableName"
+                        : "settings.tools.skills.disableName",
+                      { name: skill.name },
+                    )}
                   />
                   {!skill.registry && (
                     <Button
@@ -1236,8 +1320,12 @@ function SkillsTab({ cwd }: { cwd?: string }) {
                       variant="ghost"
                       disabled={busy.has(`skill-update:${skill.path}`)}
                       onClick={() => update(skill)}
-                      aria-label={`Update ${skill.name}`}
-                      title={skill.gitRoot ? "git pull" : "Update"}
+                      aria-label={T("settings.tools.skills.updateName", { name: skill.name })}
+                      title={
+                        skill.gitRoot
+                          ? T("settings.tools.skills.gitPull")
+                          : T("settings.tools.skills.update")
+                      }
                     >
                       <RefreshCw
                         className={cn(busy.has(`skill-update:${skill.path}`) && "animate-spin")}
@@ -1252,8 +1340,8 @@ function SkillsTab({ cwd }: { cwd?: string }) {
                       variant="ghost"
                       disabled={busy.has(`skill-update:${skill.path}`)}
                       onClick={() => update(skill)}
-                      aria-label={`Update ${skill.name}`}
-                      title="Update via skillshare"
+                      aria-label={T("settings.tools.skills.updateName", { name: skill.name })}
+                      title={T("settings.tools.skills.updateViaSkillshare")}
                     >
                       <Download aria-hidden />
                     </Button>
@@ -1263,8 +1351,8 @@ function SkillsTab({ cwd }: { cwd?: string }) {
                     size="icon-xs"
                     variant="ghost"
                     onClick={() => setDeleting(skill)}
-                    aria-label={`Delete ${skill.name}`}
-                    title="Delete"
+                    aria-label={T("settings.tools.skills.deleteName", { name: skill.name })}
+                    title={T("common.delete")}
                   >
                     <Trash2 aria-hidden />
                   </Button>
@@ -1288,13 +1376,15 @@ function SkillsTab({ cwd }: { cwd?: string }) {
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(open) => !open && setDeleting(null)}
-        title={`Delete skill ${deleting?.name ?? ""}?`}
+        title={T("settings.tools.skills.deleteTitle", { name: deleting?.name ?? "" })}
         description={
           deleting
-            ? `Removes ${deleting.baseDir}${deleting.registry ? " through the skillshare registry" : ""}. This cannot be undone.`
+            ? T("settings.tools.skills.deleteDescription1", { path: deleting.baseDir }) +
+              (deleting.registry ? T("settings.tools.skills.deleteDescriptionRegistry") : "") +
+              T("settings.tools.skills.deleteDescription2")
             : ""
         }
-        confirmLabel="Delete"
+        confirmLabel={T("common.delete")}
         busy={deleting ? busy.has(`skill-delete:${deleting.path}`) : false}
         onConfirm={() => void remove()}
       />
@@ -1313,6 +1403,7 @@ function SkillInstallDialog({
   onOpenChange: (open: boolean) => void;
   onInstalled: (response: SkillActionResult) => void;
 }) {
+  const { T } = useT();
   const [pkg, setPkg] = useState("");
   const [scope, setScope] = useState<McpScope>("user");
   const [source, setSource] = useState<SkillSource>("npx");
@@ -1339,10 +1430,10 @@ function SkillInstallDialog({
       const response = await toolsApi.skillsInstall(request);
       onInstalled(response);
       if (response.ok) {
-        toast.success(`Installed ${request.package}`);
+        toast.success(T("settings.tools.skills.installedToast", { package: request.package }));
         onOpenChange(false);
       } else {
-        setError(response.output || "The installer exited with an error");
+        setError(response.output || T("settings.tools.skills.installerError"));
       }
     } catch (cause) {
       setError(errorMessage(cause));
@@ -1355,29 +1446,33 @@ function SkillInstallDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Install skill</DialogTitle>
+          <DialogTitle>{T("settings.tools.skills.installTitle")}</DialogTitle>
           <DialogDescription>
             {source === "npx"
-              ? "Runs `npx skills add <package>` (Vercel skills CLI) in the selected scope."
-              : "Installs from the omp skill registry (@scope/name) and records it in skills.json."}
+              ? T("settings.tools.skills.npxDescription")
+              : T("settings.tools.skills.registryDescription")}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1">
-            <Label htmlFor="skill-source">Source</Label>
+            <Label htmlFor="skill-source">{T("settings.tools.skills.source")}</Label>
             <Select value={source} onValueChange={(value) => setSource(value as SkillSource)}>
               <SelectTrigger id="skill-source" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="npx">npx skills (Vercel CLI)</SelectItem>
-                <SelectItem value="skillshare">omp skill registry</SelectItem>
+                <SelectItem value="npx">{T("settings.tools.skills.sourceNpx")}</SelectItem>
+                <SelectItem value="skillshare">
+                  {T("settings.tools.skills.sourceSkillshare")}
+                </SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="space-y-1">
             <Label htmlFor="skill-package">
-              {source === "npx" ? "Package or repository" : "Skill id (@scope/name)"}
+              {source === "npx"
+                ? T("settings.tools.skills.packageOrRepo")
+                : T("settings.tools.skills.skillId")}
             </Label>
             <Input
               id="skill-package"
@@ -1390,26 +1485,27 @@ function SkillInstallDialog({
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
-              <Label htmlFor="skill-scope">Scope</Label>
+              <Label htmlFor="skill-scope">{T("settings.tools.mcp.scope")}</Label>
               <Select value={scope} onValueChange={(value) => setScope(value as McpScope)}>
                 <SelectTrigger id="skill-scope" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="user">user</SelectItem>
+                  <SelectItem value="user">{T("settings.tools.scope.user")}</SelectItem>
                   <SelectItem value="project" disabled={!cwd}>
-                    project{cwd ? "" : " (set a project directory first)"}
+                    {T("settings.tools.scope.project")}
+                    {cwd ? "" : T("settings.tools.skills.scopeProjectHint")}
                   </SelectItem>
                 </SelectContent>
               </Select>
             </div>
             {source === "npx" && (
               <div className="space-y-1">
-                <Label htmlFor="skill-args">Extra arguments (optional)</Label>
+                <Label htmlFor="skill-args">{T("settings.tools.skills.extraArgs")}</Label>
                 <Input
                   id="skill-args"
                   value={args}
-                  placeholder="-a claude-code --skill foo"
+                  placeholder="-a claude-code --skill foo" // i18n-ignore example
                   spellCheck={false}
                   onChange={(event) => setArgs(event.target.value)}
                 />
@@ -1417,22 +1513,19 @@ function SkillInstallDialog({
             )}
           </div>
           {source === "npx" && (
-            <p className="text-muted-foreground text-xs">
-              Without extra arguments the CLI runs with `-y` (and `-g` for the user scope) so it
-              never prompts.
-            </p>
+            <p className="text-muted-foreground text-xs">{T("settings.tools.skills.npxNote")}</p>
           )}
           {error && <ErrorBox message={error} />}
         </div>
         <DialogFooter>
           <DialogClose asChild>
             <Button type="button" variant="ghost" disabled={busy}>
-              Cancel
+              {T("common.cancel")}
             </Button>
           </DialogClose>
           <Button type="button" disabled={busy || !pkg.trim()} onClick={() => void install()}>
             {busy && <LoaderCircle className="animate-spin" aria-hidden />}
-            Install
+            {T("settings.tools.skills.install")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -1445,6 +1538,7 @@ function SkillInstallDialog({
 /* -------------------------------------------------------------------------------------------- */
 
 function PluginsTab({ cwd }: { cwd?: string }) {
+  const { T } = useT();
   const { data, error, loading, reload, setData } = useLoad<PluginsListResponse>(
     () => toolsApi.pluginsList(cwd),
     cwd ?? "",
@@ -1519,7 +1613,7 @@ function PluginsTab({ cwd }: { cwd?: string }) {
 
   return (
     <div className="space-y-4">
-      {loading && !data && <LoadingRow label="Loading plugins and extensions…" />}
+      {loading && !data && <LoadingRow label={T("settings.tools.plugins.loading")} />}
       {error && (
         <Card>
           <CardContent className="pt-6">
@@ -1532,25 +1626,24 @@ function PluginsTab({ cwd }: { cwd?: string }) {
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-            npm plugins
+            {T("settings.tools.plugins.npmTitle")}
             <Button
               type="button"
               size="icon-xs"
               variant="ghost"
               className="ml-auto"
               onClick={reload}
-              aria-label="Refresh plugins"
+              aria-label={T("settings.tools.plugins.refresh")}
             >
               <RefreshCw className={cn(loading && "animate-spin")} aria-hidden />
             </Button>
           </CardTitle>
-          <CardDescription>
-            Packages installed into omp's plugins directory (`omp plugin install`). Features come
-            from the package manifest.
-          </CardDescription>
+          <CardDescription>{T("settings.tools.plugins.npmDescription")}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {npm.length === 0 && data ? <EmptyRow>No npm plugins installed.</EmptyRow> : null}
+          {npm.length === 0 && data ? (
+            <EmptyRow>{T("settings.tools.plugins.npmEmpty")}</EmptyRow>
+          ) : null}
           {npm.length > 0 && (
             <ul className="divide-y rounded-md border">
               {npm.map((plugin) => (
@@ -1585,17 +1678,17 @@ function PluginsTab({ cwd }: { cwd?: string }) {
                     void act(
                       `npm-upgrade:${plugin.name}`,
                       () => toolsApi.pluginsUpgrade({ kind: "npm", name: plugin.name, cwd }),
-                      `Upgraded ${plugin.name}`,
+                      T("settings.tools.plugins.upgradedToast", { name: plugin.name }),
                     )
                   }
                   onRemove={() =>
                     askThen(
-                      `Uninstall ${plugin.name}?`,
-                      "Removes the package from the plugins directory and its runtime config entry.",
-                      "Uninstall",
+                      T("settings.tools.plugins.uninstallTitle", { name: plugin.name }),
+                      T("settings.tools.plugins.npmUninstallDescription"),
+                      T("settings.tools.plugins.uninstall"),
                       `npm-remove:${plugin.name}`,
                       () => toolsApi.pluginsUninstall({ kind: "npm", name: plugin.name, cwd }),
-                      `Uninstalled ${plugin.name}`,
+                      T("settings.tools.plugins.uninstalledToast", { name: plugin.name }),
                     )
                   }
                 />
@@ -1611,18 +1704,18 @@ function PluginsTab({ cwd }: { cwd?: string }) {
               void act(
                 "npm-install",
                 () => toolsApi.pluginsInstall({ kind: "npm", spec, cwd }),
-                `Installed ${spec}`,
+                T("settings.tools.plugins.installedToast", { name: spec }),
               ).then(() => setNpmSpec(""));
             }}
           >
             <div className="min-w-[14rem] flex-1 space-y-1">
               <Label htmlFor="npm-spec" className="text-xs">
-                Package spec
+                {T("settings.tools.plugins.packageSpec")}
               </Label>
               <Input
                 id="npm-spec"
                 value={npmSpec}
-                placeholder="pkg, @scope/pkg@1.2.3, pkg[feature], github:user/repo"
+                placeholder="pkg, @scope/pkg@1.2.3, pkg[feature], github:user/repo" // i18n-ignore example
                 spellCheck={false}
                 onChange={(event) => setNpmSpec(event.target.value)}
               />
@@ -1633,7 +1726,7 @@ function PluginsTab({ cwd }: { cwd?: string }) {
               ) : (
                 <Download aria-hidden />
               )}
-              Install
+              {T("settings.tools.plugins.install")}
             </Button>
           </form>
         </CardContent>
@@ -1641,15 +1734,18 @@ function PluginsTab({ cwd }: { cwd?: string }) {
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Marketplace plugins</CardTitle>
+          <CardTitle className="text-base">
+            {T("settings.tools.plugins.marketplaceTitle")}
+          </CardTitle>
           <CardDescription>
-            Claude-style plugin marketplaces. Install with `name@marketplace` or browse the
-            catalogs.
+            {T("settings.tools.plugins.marketplaceDescription1")}
+            `name@marketplace`
+            {T("settings.tools.plugins.marketplaceDescription2")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {marketplace.length === 0 && data ? (
-            <EmptyRow>No marketplace plugins installed.</EmptyRow>
+            <EmptyRow>{T("settings.tools.plugins.marketplaceEmpty")}</EmptyRow>
           ) : null}
           {marketplace.length > 0 && (
             <ul className="divide-y rounded-md border">
@@ -1688,14 +1784,16 @@ function PluginsTab({ cwd }: { cwd?: string }) {
                           scope: plugin.scope,
                           cwd,
                         }),
-                      `Upgraded ${plugin.id}`,
+                      T("settings.tools.plugins.upgradedToast", { name: plugin.id }),
                     )
                   }
                   onRemove={() =>
                     askThen(
-                      `Uninstall ${plugin.id}?`,
-                      `Removes the ${plugin.scope} install of this plugin.`,
-                      "Uninstall",
+                      T("settings.tools.plugins.uninstallTitle", { name: plugin.id }),
+                      T("settings.tools.plugins.marketplaceUninstallDescription", {
+                        scope: labeled(SCOPE_KEYS, plugin.scope, T),
+                      }),
+                      T("settings.tools.plugins.uninstall"),
                       `mkt-remove:${plugin.id}`,
                       () =>
                         toolsApi.pluginsUninstall({
@@ -1704,7 +1802,7 @@ function PluginsTab({ cwd }: { cwd?: string }) {
                           scope: plugin.scope,
                           cwd,
                         }),
-                      `Uninstalled ${plugin.id}`,
+                      T("settings.tools.plugins.uninstalledToast", { name: plugin.id }),
                     )
                   }
                 />
@@ -1714,12 +1812,12 @@ function PluginsTab({ cwd }: { cwd?: string }) {
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-[14rem] flex-1 space-y-1">
               <Label htmlFor="mkt-spec" className="text-xs">
-                Plugin id
+                {T("settings.tools.plugins.pluginId")}
               </Label>
               <Input
                 id="mkt-spec"
                 value={marketplaceSpec}
-                placeholder="name@marketplace"
+                placeholder="name@marketplace" // i18n-ignore example
                 spellCheck={false}
                 onChange={(event) => setMarketplaceSpec(event.target.value)}
               />
@@ -1737,14 +1835,16 @@ function PluginsTab({ cwd }: { cwd?: string }) {
                       spec: marketplaceSpec.trim(),
                       cwd,
                     }),
-                  `Installed ${marketplaceSpec.trim()}`,
+                  T("settings.tools.plugins.installedToast", { name: marketplaceSpec.trim() }),
                 )
               }
             >
-              Install
+              {T("settings.tools.plugins.install")}
             </Button>
             <Button type="button" size="sm" variant="outline" onClick={() => void loadAvailable()}>
-              {availableOpen ? "Hide catalog" : "Browse catalogs"}
+              {availableOpen
+                ? T("settings.tools.plugins.hideCatalog")
+                : T("settings.tools.plugins.browseCatalogs")}
             </Button>
           </div>
           {availableOpen && (
@@ -1760,15 +1860,19 @@ function PluginsTab({ cwd }: { cwd?: string }) {
                       spec: `${entry.name}@${entry.marketplace}`,
                       cwd,
                     }),
-                  `Installed ${entry.name}`,
+                  T("settings.tools.plugins.installedToast", { name: entry.name }),
                 )
               }
             />
           )}
           <div className="space-y-1">
-            <p className="text-muted-foreground text-xs">Marketplaces</p>
+            <p className="text-muted-foreground text-xs">
+              {T("settings.tools.plugins.marketplaces")}
+            </p>
             {marketplaces.length === 0 ? (
-              <p className="text-muted-foreground text-xs">None registered.</p>
+              <p className="text-muted-foreground text-xs">
+                {T("settings.tools.plugins.noneRegistered")}
+              </p>
             ) : (
               <ul className="divide-y rounded-md border text-xs">
                 {marketplaces.map((entry) => (
@@ -1790,10 +1894,12 @@ function PluginsTab({ cwd }: { cwd?: string }) {
                         void act(
                           `mkt-update:${entry.name}`,
                           () => toolsApi.marketplaceUpdate(entry.name, cwd),
-                          `Updated ${entry.name}`,
+                          T("settings.tools.plugins.updatedToast", { name: entry.name }),
                         )
                       }
-                      aria-label={`Update marketplace ${entry.name}`}
+                      aria-label={T("settings.tools.plugins.updateMarketplace", {
+                        name: entry.name,
+                      })}
                     >
                       <RefreshCw
                         className={cn(busy.has(`mkt-update:${entry.name}`) && "animate-spin")}
@@ -1804,15 +1910,17 @@ function PluginsTab({ cwd }: { cwd?: string }) {
                       type="button"
                       size="icon-xs"
                       variant="ghost"
-                      aria-label={`Remove marketplace ${entry.name}`}
+                      aria-label={T("settings.tools.plugins.removeMarketplace", {
+                        name: entry.name,
+                      })}
                       onClick={() =>
                         askThen(
-                          `Remove marketplace ${entry.name}?`,
-                          "Unregisters the marketplace; plugins installed from it stay in place.",
-                          "Remove",
+                          T("settings.tools.plugins.removeMarketplaceTitle", { name: entry.name }),
+                          T("settings.tools.plugins.removeMarketplaceDescription"),
+                          T("common.remove"),
                           `mkt-remove:${entry.name}`,
                           () => toolsApi.marketplaceRemove(entry.name, cwd),
-                          `Removed ${entry.name}`,
+                          T("settings.tools.plugins.removeToast", { name: entry.name }),
                         )
                       }
                     >
@@ -1831,18 +1939,18 @@ function PluginsTab({ cwd }: { cwd?: string }) {
                 void act(
                   "mkt-add",
                   () => toolsApi.marketplaceAdd(source, cwd),
-                  `Added ${source}`,
+                  T("settings.tools.plugins.addedToast", { source }),
                 ).then(() => setMarketplaceSource(""));
               }}
             >
               <div className="min-w-[14rem] flex-1">
                 <Label htmlFor="mkt-source" className="sr-only">
-                  Marketplace source
+                  {T("settings.tools.plugins.marketplaceSource")}
                 </Label>
                 <Input
                   id="mkt-source"
                   value={marketplaceSource}
-                  placeholder="owner/repo or https://… (add marketplace)"
+                  placeholder={T("settings.tools.plugins.marketplaceSourcePlaceholder")}
                   spellCheck={false}
                   onChange={(event) => setMarketplaceSource(event.target.value)}
                 />
@@ -1853,7 +1961,7 @@ function PluginsTab({ cwd }: { cwd?: string }) {
                 variant="outline"
                 disabled={busy.has("mkt-add") || !marketplaceSource.trim()}
               >
-                Add
+                {T("common.add")}
               </Button>
             </form>
           </div>
@@ -1862,15 +1970,23 @@ function PluginsTab({ cwd }: { cwd?: string }) {
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Extension files</CardTitle>
+          <CardTitle className="text-base">{T("settings.tools.plugins.extensionTitle")}</CardTitle>
           <CardDescription>
-            TypeScript/JavaScript modules from `&lt;agentDir&gt;/extensions`,
-            `&lt;cwd&gt;/.omp/extensions` and the `extensions` setting. Disable toggles the
-            `disabledExtensions` setting.
+            {T("settings.tools.plugins.extensionDescription1")}
+            `&lt;agentDir&gt;/extensions`
+            {T("settings.tools.plugins.extensionDescription2")}
+            `&lt;cwd&gt;/.omp/extensions`
+            {T("settings.tools.plugins.extensionDescription3")}
+            `extensions`
+            {T("settings.tools.plugins.extensionDescription4")}
+            `disabledExtensions`
+            {T("settings.tools.plugins.extensionDescription5")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
-          {extensions.length === 0 && data ? <EmptyRow>No extension files found.</EmptyRow> : null}
+          {extensions.length === 0 && data ? (
+            <EmptyRow>{T("settings.tools.plugins.extensionEmpty")}</EmptyRow>
+          ) : null}
           {extensions.length > 0 && (
             <ul className="divide-y rounded-md border">
               {extensions.map((extension) => (
@@ -1886,23 +2002,33 @@ function PluginsTab({ cwd }: { cwd?: string }) {
                       current ? { ...current, extensions: response.extensions } : current,
                     );
                     toast.success(
-                      `${extension.enabled ? "Disabled" : "Enabled"} ${extension.name}`,
+                      T(
+                        extension.enabled
+                          ? "settings.tools.plugins.disableExtension"
+                          : "settings.tools.plugins.enableExtension",
+                        { name: extension.name },
+                      ),
                     );
                   }}
                   onRemove={() =>
                     askThen(
-                      `Remove ${extension.name} from settings?`,
-                      "Only the `extensions` setting entry is removed; the file itself is kept.",
-                      "Remove",
+                      T("settings.tools.plugins.removeExtensionTitle", { name: extension.name }),
+                      T("settings.tools.plugins.removeExtensionDescription"),
+                      T("common.remove"),
                       `ext-remove:${extension.path}`,
                       async () => {
                         const response = await toolsApi.extensionRemove(extension.path, cwd);
                         setData((current) =>
                           current ? { ...current, extensions: response.extensions } : current,
                         );
-                        return { ok: true, output: `Removed ${extension.path} from settings` };
+                        return {
+                          ok: true,
+                          output: T("settings.tools.plugins.removedFromSettings", {
+                            path: extension.path,
+                          }),
+                        };
                       },
-                      `Removed ${extension.name}`,
+                      T("settings.tools.plugins.removeToast", { name: extension.name }),
                     )
                   }
                 />
@@ -1921,18 +2047,18 @@ function PluginsTab({ cwd }: { cwd?: string }) {
                   current ? { ...current, extensions: response.extensions } : current,
                 );
                 setExtensionPath("");
-                toast.success(`Added ${path}`);
+                toast.success(T("settings.tools.plugins.addedPathToast", { path }));
               });
             }}
           >
             <div className="min-w-[14rem] flex-1 space-y-1">
               <Label htmlFor="ext-path" className="text-xs">
-                Add extension path
+                {T("settings.tools.plugins.addExtensionPath")}
               </Label>
               <Input
                 id="ext-path"
                 value={extensionPath}
-                placeholder="~/extensions/my-tool.ts or ./extensions/x/index.ts"
+                placeholder={T("settings.tools.plugins.extensionPathPlaceholder")}
                 spellCheck={false}
                 onChange={(event) => setExtensionPath(event.target.value)}
               />
@@ -1944,7 +2070,7 @@ function PluginsTab({ cwd }: { cwd?: string }) {
               disabled={busy.has("ext-add") || !extensionPath.trim()}
             >
               <Plus aria-hidden />
-              Add
+              {T("common.add")}
             </Button>
           </form>
         </CardContent>
@@ -1955,7 +2081,7 @@ function PluginsTab({ cwd }: { cwd?: string }) {
         onOpenChange={(open) => !open && setConfirming(null)}
         title={confirming?.title ?? ""}
         description={confirming?.description ?? ""}
-        confirmLabel={confirming?.label ?? "Confirm"}
+        confirmLabel={confirming?.label ?? T("common.confirm")}
         busy={confirming ? busy.size > 0 : false}
         onConfirm={() => {
           if (confirming) void confirming.action();
@@ -1986,6 +2112,7 @@ function PluginRow({
   onUpgrade: () => void;
   onRemove: () => void;
 }) {
+  const { T } = useT();
   return (
     <li className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1 space-y-1">
@@ -2005,7 +2132,12 @@ function PluginRow({
           checked={enabled}
           disabled={busy.has(`npm-toggle:${id}`)}
           onCheckedChange={onToggle}
-          aria-label={`${enabled ? "Disable" : "Enable"} ${title}`}
+          aria-label={T(
+            enabled ? "settings.tools.plugins.disableName" : "settings.tools.plugins.enableName",
+            {
+              name: title,
+            },
+          )}
         />
         <Button
           type="button"
@@ -2013,8 +2145,8 @@ function PluginRow({
           variant="ghost"
           disabled={busy.has(`npm-upgrade:${id}`)}
           onClick={onUpgrade}
-          aria-label={`Upgrade ${title}`}
-          title="Upgrade"
+          aria-label={T("settings.tools.plugins.upgradeName", { name: title })}
+          title={T("settings.tools.plugins.upgrade")}
         >
           <Download className={cn(busy.has(`npm-upgrade:${id}`) && "animate-spin")} aria-hidden />
         </Button>
@@ -2023,8 +2155,8 @@ function PluginRow({
           size="icon-xs"
           variant="ghost"
           onClick={onRemove}
-          aria-label={`Uninstall ${title}`}
-          title="Uninstall"
+          aria-label={T("settings.tools.plugins.uninstallName", { name: title })}
+          title={T("settings.tools.plugins.uninstall")}
         >
           <Unplug aria-hidden />
         </Button>
@@ -2046,16 +2178,21 @@ function MarketplaceRow({
   onUpgrade: () => void;
   onRemove: () => void;
 }) {
+  const { T } = useT();
   return (
     <li className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="truncate font-mono text-sm font-medium">{plugin.id}</span>
           <ScopeBadge scope={plugin.scope} />
-          {plugin.version && <Badge variant="outline">v{plugin.version}</Badge>}
+          {plugin.version && (
+            <Badge variant="outline">
+              {/* i18n-ignore: version prefix */}v{plugin.version}
+            </Badge>
+          )}
           {plugin.shadowedBy && (
-            <Badge variant="outline" title="A project install of this plugin takes precedence">
-              shadowed
+            <Badge variant="outline" title={T("settings.tools.plugins.shadowedTitle")}>
+              {T("settings.tools.plugins.shadowed")}
             </Badge>
           )}
         </div>
@@ -2074,7 +2211,12 @@ function MarketplaceRow({
           checked={plugin.enabled}
           disabled={busy.has(`mkt-toggle:${plugin.id}`)}
           onCheckedChange={(checked) => onToggle(checked)}
-          aria-label={`${plugin.enabled ? "Disable" : "Enable"} ${plugin.id}`}
+          aria-label={T(
+            plugin.enabled
+              ? "settings.tools.plugins.disableName"
+              : "settings.tools.plugins.enableName",
+            { name: plugin.id },
+          )}
         />
         <Button
           type="button"
@@ -2082,8 +2224,8 @@ function MarketplaceRow({
           variant="ghost"
           disabled={busy.has(`mkt-upgrade:${plugin.id}`)}
           onClick={onUpgrade}
-          aria-label={`Upgrade ${plugin.id}`}
-          title="Upgrade"
+          aria-label={T("settings.tools.plugins.upgradeName", { name: plugin.id })}
+          title={T("settings.tools.plugins.upgrade")}
         >
           <Download
             className={cn(busy.has(`mkt-upgrade:${plugin.id}`) && "animate-spin")}
@@ -2095,8 +2237,8 @@ function MarketplaceRow({
           size="icon-xs"
           variant="ghost"
           onClick={onRemove}
-          aria-label={`Uninstall ${plugin.id}`}
-          title="Uninstall"
+          aria-label={T("settings.tools.plugins.uninstallName", { name: plugin.id })}
+          title={T("settings.tools.plugins.uninstall")}
         >
           <Unplug aria-hidden />
         </Button>
@@ -2116,6 +2258,7 @@ function ExtensionRow({
   onChanged: () => void;
   onRemove: () => void;
 }) {
+  const { T } = useT();
   return (
     <li className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
       <div className="min-w-0 flex-1 space-y-1">
@@ -2123,14 +2266,11 @@ function ExtensionRow({
           <FileCode2 className="text-muted-foreground size-3.5 shrink-0" aria-hidden />
           <span className="truncate font-mono text-sm font-medium">{extension.name}</span>
           <Badge variant={extension.origin === "settings" ? "secondary" : "outline"}>
-            {extension.origin}
+            {labeled(SCOPE_KEYS, extension.origin, T)}
           </Badge>
           {!extension.exists && (
-            <Badge
-              variant="destructive"
-              title="The file is missing; the entry will be ignored by omp"
-            >
-              missing
+            <Badge variant="destructive" title={T("settings.tools.plugins.missingTitle")}>
+              {T("settings.tools.plugins.missing")}
             </Badge>
           )}
         </div>
@@ -2144,7 +2284,12 @@ function ExtensionRow({
           checked={extension.enabled}
           disabled={busy.has(`ext-toggle:${extension.id}`)}
           onCheckedChange={() => onChanged()}
-          aria-label={`${extension.enabled ? "Disable" : "Enable"} extension ${extension.name}`}
+          aria-label={T(
+            extension.enabled
+              ? "settings.tools.plugins.disableExtension"
+              : "settings.tools.plugins.enableExtension",
+            { name: extension.name },
+          )}
         />
         {extension.origin === "settings" && (
           <Button
@@ -2152,8 +2297,8 @@ function ExtensionRow({
             size="icon-xs"
             variant="ghost"
             onClick={onRemove}
-            aria-label={`Remove ${extension.name} from settings`}
-            title="Remove from settings"
+            aria-label={T("settings.tools.plugins.removeFromSettings", { name: extension.name })}
+            title={T("settings.tools.plugins.removeFromSettingsTitle")}
           >
             <Trash2 aria-hidden />
           </Button>
@@ -2172,7 +2317,9 @@ function AvailableList({
   busy: ReadonlySet<string>;
   onInstall: (entry: MarketplaceAvailableEntry) => void;
 }) {
-  if (entries.length === 0) return <EmptyRow>No plugins in the registered marketplaces.</EmptyRow>;
+  const { T } = useT();
+  if (entries.length === 0)
+    return <EmptyRow>{T("settings.tools.plugins.availableEmpty")}</EmptyRow>;
   return (
     <ul className="max-h-64 divide-y overflow-y-auto rounded-md border">
       {entries.map((entry) => (
@@ -2197,7 +2344,7 @@ function AvailableList({
             disabled={busy.has(`mkt-install:${entry.name}`)}
             onClick={() => onInstall(entry)}
           >
-            Install
+            {T("settings.tools.plugins.install")}
           </Button>
         </li>
       ))}

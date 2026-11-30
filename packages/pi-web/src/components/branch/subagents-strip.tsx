@@ -11,9 +11,13 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { branchApi } from "@/lib/api-branch";
+import { t, useLocale } from "@/lib/i18n";
 import { useSessionStore } from "@/lib/session-store";
 import { cn } from "@/lib/utils";
 import type { AgentMessage, SubagentInfo, SubagentStatus, ToolCall } from "@/shared/types";
+
+// Exit-status badge prefix (agent data, not translated).
+const EXIT_LABEL = "exit";
 
 export interface SubagentsStripProps {
   sessionId: string;
@@ -42,6 +46,7 @@ function label(subagent: SubagentInfo): string {
 
 /** Horizontal list of subagents spawned by this session; click one to open its transcript. */
 export function SubagentsStrip({ sessionId, onOpen, className }: SubagentsStripProps) {
+  const [locale] = useLocale();
   const subagents = useSessionStore(sessionId)((s) => s.subagents);
   if (subagents.length === 0) return null;
   const running = subagents.filter((s) => s.status === "running").length;
@@ -49,10 +54,15 @@ export function SubagentsStrip({ sessionId, onOpen, className }: SubagentsStripP
     <div className={cn("flex items-center gap-1.5 overflow-x-auto px-3 py-1", className)}>
       <Bot className="text-muted-foreground size-3.5 shrink-0" />
       <span className="text-muted-foreground shrink-0 text-[11px] tabular-nums">
-        {running > 0 ? `${running} running · ` : ""}
-        {subagents.length} subagent{subagents.length === 1 ? "" : "s"}
+        {running > 0 ? `${t("session.subagents.runningCount", { count: running }, locale)} · ` : ""}
+        {subagents.length === 1
+          ? t("session.subagents.countOne", { count: 1 }, locale)
+          : t("session.subagents.countMany", { count: subagents.length }, locale)}
       </span>
-      <ul className="flex items-center gap-1.5" aria-label="Subagents">
+      <ul
+        className="flex items-center gap-1.5"
+        aria-label={t("session.subagents.list", undefined, locale)}
+      >
         {subagents.map((subagent) => (
           <li key={subagent.id}>
             <button
@@ -71,7 +81,7 @@ export function SubagentsStrip({ sessionId, onOpen, className }: SubagentsStripP
               )}
               {subagent.toolCount > 0 && (
                 <span className="text-muted-foreground shrink-0 tabular-nums">
-                  {subagent.toolCount} tools
+                  {t("session.subagents.toolCount", { count: subagent.toolCount }, locale)}
                 </span>
               )}
             </button>
@@ -92,6 +102,7 @@ export function SubagentPanel({ subagent, onClose }: SubagentPanelProps) {
   const [messages, setMessages] = useState<AgentMessage[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [locale] = useLocale();
   const id = subagent?.sessionId;
 
   useEffect(() => {
@@ -122,7 +133,7 @@ export function SubagentPanel({ subagent, onClose }: SubagentPanelProps) {
         <SheetHeader className="border-b">
           <SheetTitle className="flex items-center gap-2 text-sm">
             <Bot className="size-4" />
-            {subagent?.agent ?? "Subagent"}
+            {subagent?.agent ?? t("session.subagents.title", undefined, locale)}
             {subagent && (
               <Badge variant="outline" className="gap-1 text-[10px]">
                 {statusIcon(subagent.status)}
@@ -133,7 +144,9 @@ export function SubagentPanel({ subagent, onClose }: SubagentPanelProps) {
           <SheetDescription className="text-xs">
             {subagent?.task ?? ""}
             {subagent?.model ? ` · ${subagent.model}` : ""}
-            {subagent && subagent.tokens > 0 ? ` · ${subagent.tokens} tokens` : ""}
+            {subagent && subagent.tokens > 0
+              ? ` · ${t("session.subagents.tokenCount", { count: subagent.tokens }, locale)}`
+              : ""}
             {subagent && subagent.cost > 0 ? ` · $${subagent.cost.toFixed(4)}` : ""}
           </SheetDescription>
         </SheetHeader>
@@ -141,19 +154,22 @@ export function SubagentPanel({ subagent, onClose }: SubagentPanelProps) {
           <div className="flex flex-col gap-3 p-3">
             {loading && (
               <p className="text-muted-foreground flex items-center gap-2 text-xs">
-                <Loader2 className="size-3 animate-spin" /> Loading transcript…
+                <Loader2 className="size-3 animate-spin" />{" "}
+                {t("session.subagents.loadingTranscript", undefined, locale)}
               </p>
             )}
             {error && (
               <p className="text-destructive text-xs">
                 {error}
                 {!subagent?.sessionId && subagent
-                  ? " (no session file recorded for this subagent)"
+                  ? t("session.subagents.noSessionFile", undefined, locale)
                   : ""}
               </p>
             )}
             {!loading && !error && messages.length === 0 && (
-              <p className="text-muted-foreground text-xs">No messages recorded yet.</p>
+              <p className="text-muted-foreground text-xs">
+                {t("session.subagents.noMessages", undefined, locale)}
+              </p>
             )}
             {messages.map((message, index) => (
               <MiniMessage
@@ -165,7 +181,7 @@ export function SubagentPanel({ subagent, onClose }: SubagentPanelProps) {
         </ScrollArea>
         <div className="border-t p-2">
           <Button variant="outline" size="sm" className="w-full" onClick={onClose}>
-            <X className="size-3.5" /> Close
+            <X className="size-3.5" /> {t("common.close", undefined, locale)}
           </Button>
         </div>
       </SheetContent>
@@ -174,6 +190,7 @@ export function SubagentPanel({ subagent, onClose }: SubagentPanelProps) {
 }
 
 function MiniMessage({ message }: { message: AgentMessage }) {
+  const [locale] = useLocale();
   switch (message.role) {
     case "user":
       return (
@@ -196,7 +213,9 @@ function MiniMessage({ message }: { message: AgentMessage }) {
         <div className="flex flex-col gap-1.5">
           {thinking.length > 0 && (
             <details className="text-muted-foreground border-l-2 pl-2 text-[11px]">
-              <summary className="cursor-pointer">Reasoning</summary>
+              <summary className="cursor-pointer">
+                {t("session.transcript.reasoning", undefined, locale)}
+              </summary>
               <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap">
                 {thinking.join("\n")}
               </pre>
@@ -211,7 +230,9 @@ function MiniMessage({ message }: { message: AgentMessage }) {
             </p>
           ))}
           {message.stopReason === "error" && (
-            <p className="text-destructive text-[11px]">{message.errorMessage ?? "error"}</p>
+            <p className="text-destructive text-[11px]">
+              {message.errorMessage ?? t("session.status.error", undefined, locale)}
+            </p>
           )}
         </div>
       );
@@ -232,8 +253,11 @@ function MiniMessage({ message }: { message: AgentMessage }) {
       return (
         <details className="text-muted-foreground rounded border px-2 py-1 font-mono text-[11px]">
           <summary className="cursor-pointer">
-            $ {truncate((message.command ?? message.code ?? "").split("\n")[0] ?? "", 80)} · exit{" "}
-            {message.cancelled ? "cancelled" : (message.exitCode ?? "?")}
+            {truncate((message.command ?? message.code ?? "").split("\n")[0] ?? "", 80)} ·{" "}
+            {EXIT_LABEL}{" "}
+            {message.cancelled
+              ? t("session.status.cancelled", undefined, locale)
+              : (message.exitCode ?? "?")}
           </summary>
           <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap">{message.output}</pre>
         </details>

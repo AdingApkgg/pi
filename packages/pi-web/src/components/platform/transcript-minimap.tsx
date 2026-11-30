@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import type { SessionMessageKey } from "@/i18n/session";
+import { t, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { AgentMessage } from "@/shared/types";
 
@@ -29,12 +31,12 @@ const TICK_CLASS: Record<MinimapKind, string> = {
   other: "bg-muted-foreground/40",
 };
 
-const KIND_LABEL: Record<MinimapKind, string> = {
-  user: "User",
-  assistant: "Assistant",
-  tool: "Tool",
-  error: "Error",
-  other: "System",
+const KIND_KEY: Record<MinimapKind, SessionMessageKey> = {
+  user: "session.minimap.kindUser",
+  assistant: "session.minimap.kindAssistant",
+  tool: "session.minimap.kindTool",
+  error: "session.minimap.kindError",
+  other: "session.minimap.kindSystem",
 };
 
 export interface TranscriptMinimapProps {
@@ -56,20 +58,28 @@ export interface TranscriptMinimapProps {
  */
 export function TranscriptMinimap(props: TranscriptMinimapProps): React.ReactNode {
   const { messages, onJumpTo, className, activeIndex } = props;
+  const [locale] = useLocale();
   const ticks = useMemo(
     () => messages.map((message, index) => ({ index, kind: classifyMessage(message) })),
     [messages],
   );
 
   return (
-    <nav aria-label="Transcript overview" className={cn("w-3 flex-col gap-px py-1", className)}>
+    <nav
+      aria-label={t("session.minimap.overview", undefined, locale)}
+      className={cn("w-3 flex-col gap-px py-1", className)}
+    >
       {ticks.map((tick) => (
         <button
           key={tick.index}
           type="button"
-          aria-label={`Jump to ${KIND_LABEL[tick.kind]} message ${tick.index + 1}`}
+          aria-label={t(
+            "session.minimap.jumpTo",
+            { kind: t(KIND_KEY[tick.kind], undefined, locale), index: tick.index + 1 },
+            locale,
+          )}
           aria-current={tick.index === activeIndex ? "true" : undefined}
-          title={`${KIND_LABEL[tick.kind]} · ${tick.index + 1}`}
+          title={`${t(KIND_KEY[tick.kind], undefined, locale)} · ${tick.index + 1}`}
           onClick={() => onJumpTo(tick.index)}
           className={cn(
             "min-h-0 flex-1 cursor-pointer rounded-sm opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",

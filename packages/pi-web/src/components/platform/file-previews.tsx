@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight, Loader2, ZoomIn, ZoomOut } from "lucide-reac
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { getLocale, t, useLocale } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /**
@@ -47,10 +48,12 @@ export function PdfPreview({ url, className }: { url: string; className?: string
   const [pages, setPages] = useState(0);
   const [rendering, setRendering] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [locale] = useLocale();
 
   useEffect(() => {
     let cancelled = false;
     let task: import("pdfjs-dist").PDFDocumentLoadingTask | null = null;
+    const locale = getLocale();
     setDocument(null);
     setError(null);
     setPage(1);
@@ -65,7 +68,8 @@ export function PdfPreview({ url, className }: { url: string; className?: string
         setPages(pdf.numPages);
       })
       .catch((reason) => {
-        if (!cancelled) setError(`Could not open PDF: ${errorMessage(reason)}`);
+        if (!cancelled)
+          setError(t("session.previews.openPdfFailed", { error: errorMessage(reason) }, locale));
       });
     return () => {
       cancelled = true;
@@ -77,6 +81,7 @@ export function PdfPreview({ url, className }: { url: string; className?: string
   useEffect(() => {
     if (!document) return;
     let cancelled = false;
+    const locale = getLocale();
     const canvas = canvasRef.current;
     setRendering(true);
     document
@@ -106,7 +111,9 @@ export function PdfPreview({ url, className }: { url: string; className?: string
           !cancelled &&
           !(reason instanceof Error && reason.name === "RenderingCancelledException")
         ) {
-          setError(`Could not render page ${page}: ${errorMessage(reason)}`);
+          setError(
+            t("session.previews.renderPageFailed", { page, error: errorMessage(reason) }, locale),
+          );
         }
       })
       .finally(() => {
@@ -134,7 +141,7 @@ export function PdfPreview({ url, className }: { url: string; className?: string
         size="icon-sm"
         disabled={!document || page <= 1}
         onClick={() => goTo(page - 1)}
-        aria-label="Previous page"
+        aria-label={t("session.previews.previousPage", undefined, locale)}
       >
         <ChevronLeft className="size-4" />
       </Button>
@@ -151,7 +158,7 @@ export function PdfPreview({ url, className }: { url: string; className?: string
           value={pageInput}
           onChange={(event) => setPageInput(event.target.value)}
           onBlur={() => setPageInput(String(page))}
-          aria-label="Page"
+          aria-label={t("session.previews.page", undefined, locale)}
           className="h-6 w-12 px-1 text-center text-xs tabular-nums"
           inputMode="numeric"
         />
@@ -162,7 +169,7 @@ export function PdfPreview({ url, className }: { url: string; className?: string
         size="icon-sm"
         disabled={!document || page >= pages}
         onClick={() => goTo(page + 1)}
-        aria-label="Next page"
+        aria-label={t("session.previews.nextPage", undefined, locale)}
       >
         <ChevronRight className="size-4" />
       </Button>
@@ -172,7 +179,7 @@ export function PdfPreview({ url, className }: { url: string; className?: string
         size="icon-sm"
         disabled={zoomIndex <= 0}
         onClick={() => setZoom(PDF_ZOOMS[Math.max(0, zoomIndex - 1)] ?? zoom)}
-        aria-label="Zoom out"
+        aria-label={t("session.previews.zoomOut", undefined, locale)}
       >
         <ZoomOut className="size-4" />
       </Button>
@@ -184,7 +191,7 @@ export function PdfPreview({ url, className }: { url: string; className?: string
         size="icon-sm"
         disabled={zoomIndex < 0 || zoomIndex >= PDF_ZOOMS.length - 1}
         onClick={() => setZoom(PDF_ZOOMS[Math.min(PDF_ZOOMS.length - 1, zoomIndex + 1)] ?? zoom)}
-        aria-label="Zoom in"
+        aria-label={t("session.previews.zoomIn", undefined, locale)}
       >
         <ZoomIn className="size-4" />
       </Button>
@@ -198,7 +205,8 @@ export function PdfPreview({ url, className }: { url: string; className?: string
         {error && <p className="text-destructive p-4 text-xs">{error}</p>}
         {!document && !error && (
           <p className="text-muted-foreground flex items-center gap-2 p-4 text-xs">
-            <Loader2 className="size-3 animate-spin" /> Loading PDF…
+            <Loader2 className="size-3 animate-spin" />{" "}
+            {t("session.previews.loadingPdf", undefined, locale)}
           </p>
         )}
         <div className={cn("relative", rendering && "opacity-60")}>
@@ -415,6 +423,7 @@ export function sanitizeSvg(svg: string): string | null {
 
 /** Word document → sanitized HTML via mammoth (loaded lazily). */
 export function DocxPreview({ url, className }: { url: string; className?: string }) {
+  const [locale] = useLocale();
   const [state, setState] = useState<{ status: PreviewStatus; html?: string; error?: string }>({
     status: "loading",
   });
@@ -443,11 +452,14 @@ export function DocxPreview({ url, className }: { url: string; className?: strin
     <div className={cn("flex min-h-0 flex-1 flex-col", className)}>
       {state.status === "loading" && (
         <p className="text-muted-foreground flex items-center gap-2 p-4 text-xs">
-          <Loader2 className="size-3 animate-spin" /> Converting document…
+          <Loader2 className="size-3 animate-spin" />{" "}
+          {t("session.previews.converting", undefined, locale)}
         </p>
       )}
       {state.status === "error" && (
-        <p className="text-destructive p-4 text-xs">Could not open document: {state.error}</p>
+        <p className="text-destructive p-4 text-xs">
+          {t("session.previews.openDocFailed", { error: state.error ?? "" }, locale)}
+        </p>
       )}
       {state.status === "ready" && (
         <div
@@ -461,6 +473,7 @@ export function DocxPreview({ url, className }: { url: string; className?: strin
 
 /** Inline SVG preview (sanitized) so the image scales with the panel. */
 export function SvgPreview({ url, className }: { url: string; className?: string }) {
+  const [locale] = useLocale();
   const [state, setState] = useState<{
     status: PreviewStatus;
     svg?: string | null;
@@ -489,12 +502,16 @@ export function SvgPreview({ url, className }: { url: string; className?: string
   if (state.status === "loading") {
     return (
       <p className="text-muted-foreground flex items-center gap-2 p-4 text-xs">
-        <Loader2 className="size-3 animate-spin" /> Loading…
+        <Loader2 className="size-3 animate-spin" /> {t("common.loading", undefined, locale)}
       </p>
     );
   }
   if (state.status === "error") {
-    return <p className="text-destructive p-4 text-xs">Could not load SVG: {state.error}</p>;
+    return (
+      <p className="text-destructive p-4 text-xs">
+        {t("session.previews.loadSvgFailed", { error: state.error ?? "" }, locale)}
+      </p>
+    );
   }
   if (!state.svg) {
     return (
