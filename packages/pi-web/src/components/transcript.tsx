@@ -8,6 +8,8 @@ import {
   X,
 } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ExecutionCard } from "@/components/branch/execution-card";
+import { type MessageAction, MessageActions } from "@/components/branch/message-actions";
 import { Markdown } from "@/components/markdown";
 import { resultImages, ToolCard, toolIcon } from "@/components/tool-card";
 import { Button } from "@/components/ui/button";
@@ -22,10 +24,21 @@ interface TranscriptProps {
   onLoadOlder?: () => void;
   hasMore?: boolean;
   loadingOlder?: boolean;
+  /** Fork/edit/copy menu on user and assistant messages. */
+  onMessageAction?: (action: Exclude<MessageAction, "copy">, message: AgentMessage) => void;
+  /** Fork/edit need an idle session. */
+  messageActionsBusy?: boolean;
 }
 
 /** Scrollable message list with auto-stick-to-bottom while streaming. */
-export function Transcript({ sessionId, onLoadOlder, hasMore, loadingOlder }: TranscriptProps) {
+export function Transcript({
+  sessionId,
+  onLoadOlder,
+  hasMore,
+  loadingOlder,
+  onMessageAction,
+  messageActionsBusy,
+}: TranscriptProps) {
   const messages = useSessionStore(sessionId)((s) => s.messages);
   const streamMessage = useSessionStore(sessionId)((s) => s.streamMessage);
   const isStreaming = useSessionStore(sessionId)((s) => s.isStreaming);
@@ -98,15 +111,18 @@ export function Transcript({ sessionId, onLoadOlder, hasMore, loadingOlder }: Tr
           )}
           {items.length === 0 && !isStreaming && <EmptyState />}
           {items.map((message, index) => (
-            <MessageRow
-              key={`${message.role}:${message.timestamp}:${index}`}
-              message={message}
-              previous={items[index - 1]}
-              toolRuns={toolRuns}
-              results={results}
-              streaming={message === streamMessage}
-              isLast={index === items.length - 1}
-            />
+            <div key={`${message.role}:${message.timestamp}:${index}`} data-message-index={index}>
+              <MessageRow
+                message={message}
+                previous={items[index - 1]}
+                toolRuns={toolRuns}
+                results={results}
+                streaming={message === streamMessage}
+                isLast={index === items.length - 1}
+                onAction={onMessageAction}
+                actionsBusy={messageActionsBusy}
+              />
+            </div>
           ))}
           {streamMessage && items[items.length - 1] !== streamMessage && (
             <MessageRow
@@ -168,18 +184,38 @@ interface RowProps {
   results: Map<string, ToolResultMessage>;
   streaming?: boolean;
   isLast?: boolean;
+  onAction?: TranscriptProps["onMessageAction"];
+  actionsBusy?: boolean;
 }
 
-function MessageRow({ message, previous, toolRuns, results, streaming, isLast }: RowProps) {
+function MessageRow({
+  message,
+  previous,
+  toolRuns,
+  results,
+  streaming,
+  isLast,
+  onAction,
+  actionsBusy,
+}: RowProps) {
   const startsTurn =
     message.role === "user" ||
     !previous ||
     previous.role === "user" ||
     previous.role === "toolResult";
+  const actions =
+    onAction && !streaming ? (
+      <MessageActions
+        message={message}
+        onAction={(action, target) => onAction(action as Exclude<MessageAction, "copy">, target)}
+        busy={actionsBusy}
+      />
+    ) : null;
   switch (message.role) {
     case "user":
       return (
-        <div className="flex justify-end">
+        <div className="group relative flex justify-end">
+          {actions && <div className="absolute top-0 left-0">{actions}</div>}
           <div className="bg-primary text-primary-foreground max-w-[85%] rounded-2xl rounded-br-sm px-4 py-2.5 text-sm whitespace-pre-wrap break-words">
             <UserContent message={message} />
           </div>
@@ -187,7 +223,8 @@ function MessageRow({ message, previous, toolRuns, results, streaming, isLast }:
       );
     case "assistant":
       return (
-        <div className={cn("flex flex-col gap-3", startsTurn && "pt-2")}>
+        <div className={cn("group relative flex flex-col gap-3", startsTurn && "pt-2")}>
+          {actions && <div className="absolute top-1 right-0">{actions}</div>}
           <AssistantContent
             message={message}
             toolRuns={toolRuns}
@@ -218,15 +255,7 @@ function MessageRow({ message, previous, toolRuns, results, streaming, isLast }:
       );
     case "bashExecution":
     case "pythonExecution":
-      return (
-        <details className="text-muted-foreground rounded-lg border border-dashed px-3 py-2 font-mono text-xs">
-          <summary className="cursor-pointer">
-            {message.role === "bashExecution" ? "$" : ">>>"}{" "}
-            {message.command ?? message.code?.split("\n")[0]}
-          </summary>
-          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap">{message.output}</pre>
-        </details>
-      );
+      return <ExecutionCard message={message} />;
     case "custom":
     case "hookMessage":
     case "developer":

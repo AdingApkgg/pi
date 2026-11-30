@@ -497,6 +497,10 @@ export interface AgentState {
   usageLimit?: unknown;
   /** Ids of extension dialogs (select/confirm/input/...) waiting for a browser answer. */
   pendingUiRequestIds: string[];
+  /** Tree node the session is currently positioned on (null for an empty session). */
+  leafId: string | null;
+  /** A `!cmd` shell command started from the web composer is still running. */
+  bashRunning: boolean;
 }
 
 export interface ModelInfo {
@@ -543,7 +547,11 @@ export type AgentCommand =
   | { type: "get_commands" }
   | { type: "get_tools" }
   | { type: "reload" }
-  | { type: "new_session" };
+  | { type: "new_session" }
+  /** Run a shell command outside the agent loop (`!cmd` composer mode); records a bashExecution message. */
+  | { type: "bash"; command: string; excludeFromContext?: boolean }
+  /** Abort the running `bash` command. */
+  | { type: "abort_bash" };
 
 export type UiResponse =
   | { cancelled: true; timedOut?: boolean }
@@ -575,10 +583,19 @@ export interface StreamEvent {
     | "notice"
     | "session_ended"
     | "session_shutdown"
-    | "error";
+    | "error"
+    /** Subagent snapshots (full list, replaced on every frame). */
+    | "subagent"
+    /** fork/branch moved the live session onto a new session file; streams for the old id are stale. */
+    | "session_moved";
   /** Monotonic per session; clients resume after the last seq they saw. */
   seq: number;
   sessionId?: string;
+  /** For "subagent": every subagent of this session, in start order. */
+  subagents?: SubagentInfo[];
+  /** For "session_moved": the session id the live session now lives under. */
+  movedTo?: string;
+  movedFrom?: string;
   /** For "event": the serialized AgentSessionEvent. */
   event?: AgentSessionEvent;
   /** For "ui_request": the pending dialog. */
@@ -612,6 +629,50 @@ export interface RunningSessions {
   streamingSessionIds: string[];
   awaitingInputSessionIds: string[];
   subagentsActiveSessionIds: string[];
+}
+
+export type SubagentStatus = "running" | "completed" | "failed" | "aborted";
+
+/** One subagent spawned by the `task` tool, as shown in the subagents strip. */
+export interface SubagentInfo {
+  id: string;
+  /** Start order within the parent session. */
+  index: number;
+  /** Agent definition name (e.g. "explore"). */
+  agent: string;
+  agentSource: "bundled" | "user" | "project" | "unknown";
+  status: SubagentStatus;
+  /** Task prompt (first line) and optional description. */
+  task: string;
+  description?: string;
+  /** Session file of the subagent transcript, once known. */
+  sessionFile?: string;
+  /** Id derived from sessionFile; used to load the transcript. */
+  sessionId?: string;
+  parentToolCallId?: string;
+  detached?: boolean;
+  currentTool?: string;
+  lastIntent?: string;
+  streaming?: boolean;
+  toolCount: number;
+  tokens: number;
+  cost: number;
+  durationMs: number;
+  /** `<provider>/<id>` when resolved. */
+  model?: string;
+  thinkingLevel?: string;
+  contextTokens?: number;
+  contextWindow?: number;
+}
+
+/** Result of the `bash` AgentCommand (omp `executeBash`). */
+export interface BashCommandResult {
+  output: string;
+  exitCode: number | null;
+  cancelled: boolean;
+  truncated: boolean;
+  timedOut?: boolean;
+  images?: ImageContent[];
 }
 
 export interface SlashCommandInfo {

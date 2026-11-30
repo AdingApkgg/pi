@@ -21,6 +21,8 @@ import {
 import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router";
 import { toast } from "sonner";
+import { ThemePicker } from "@/components/platform/theme-picker";
+import { UnreadBadge } from "@/components/platform/unread-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -39,6 +41,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useTheme } from "@/hooks/use-theme";
 import { api } from "@/lib/api";
 import { projectLabel, useLists } from "@/lib/lists-store";
+import { isUnread } from "@/lib/unread-store";
 import { cn } from "@/lib/utils";
 import type { RunningSessions, SessionSummary } from "@/shared/types";
 
@@ -64,7 +67,6 @@ export function Sidebar() {
   const navigate = useNavigate();
   const { sessions, running, ui, refresh, refreshRunning, setUi } = useLists();
   const [query, setQuery] = useState("");
-  const [theme, setTheme] = useTheme();
 
   useEffect(() => {
     void refresh();
@@ -84,6 +86,8 @@ export function Sidebar() {
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, [refresh, refreshRunning]);
+
+  const [theme, setTheme] = useTheme();
 
   useEffect(() => {
     if (ui?.theme && ui.theme !== theme) setTheme(ui.theme);
@@ -161,7 +165,7 @@ export function Sidebar() {
             </TooltipTrigger>
             <TooltipContent>New session (Ctrl+Alt+N)</TooltipContent>
           </Tooltip>
-          <ThemeToggle theme={theme} setTheme={setTheme} />
+          <ThemePicker compact />
         </div>
       </div>
       <div className="px-3 py-2">
@@ -266,45 +270,6 @@ function toggle(list: readonly string[] | undefined, id: string): string[] {
   return current.includes(id) ? current.filter((x) => x !== id) : [...current, id];
 }
 
-function ThemeToggle({
-  theme,
-  setTheme,
-}: {
-  theme: "light" | "dark" | "system";
-  setTheme: (t: "light" | "dark" | "system") => void;
-}) {
-  return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label="Theme">
-              {theme === "system" ? (
-                <Circle className="size-4" />
-              ) : theme === "dark" ? (
-                <Circle className="size-4 fill-current" />
-              ) : (
-                <Circle className="size-4" />
-              )}
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-      </Tooltip>
-      <DropdownMenuContent align="end">
-        {(["system", "light", "dark"] as const).map((value) => (
-          <DropdownMenuItem
-            key={value}
-            onClick={() => setTheme(value)}
-            className={cn(theme === value && "bg-accent")}
-          >
-            <span className="capitalize">{value}</span>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 function SessionRow(props: {
   session: SessionSummary;
   running: RunningSessions | null;
@@ -386,6 +351,7 @@ function SessionRow(props: {
           <span className="flex-1 truncate" title={label}>
             {label}
           </span>
+          {isUnread(session.id) && <UnreadBadge sessionId={session.id} />}
           {isAwaiting && (
             <Tooltip>
               <TooltipTrigger asChild>

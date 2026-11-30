@@ -1,8 +1,26 @@
-import { ArrowUp, Brain, ImagePlus, Loader2, Scissors, Square } from "lucide-react";
+import {
+  ArrowUp,
+  Brain,
+  GitBranch,
+  Hash,
+  ImagePlus,
+  Loader2,
+  Scissors,
+  Square,
+  Terminal,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+  parseSessionReferenceQuery,
+  parseShellCommand,
+  type SessionReferenceTarget,
+  withSessionReferences,
+} from "@/components/branch/branch-utils";
 import { ModelPicker } from "@/components/model-picker";
 import { AttachmentChip, imageMimeFromName } from "@/components/transcript";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -12,13 +30,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
+import { branchApi } from "@/lib/api-branch";
+import { useBranchStore } from "@/lib/branch-store";
 import { readStored, removeStored, writeStored } from "@/lib/local-storage";
 import { useSessionStore } from "@/lib/session-store";
 import { cn } from "@/lib/utils";
-import type { CommandsInfo, ImageContent, ModelOption } from "@/shared/types";
+import type { CommandsInfo, ImageContent, ModelOption, SessionSummary } from "@/shared/types";
 
 const MAX_IMAGES = 4;
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+const MAX_REFERENCES = 8;
 const DRAFT_PREFIX = "pi-web:draft:";
 
 interface Attachment {
@@ -35,7 +56,7 @@ export interface ComposerProps {
   onSent?: () => void;
 }
 
-type MentionKind = "command" | "file";
+type MentionKind = "command" | "file" | "session";
 
 interface Mention {
   kind: MentionKind;
@@ -45,7 +66,14 @@ interface Mention {
   end: number;
 }
 
-/** Message composer: autosize textarea, slash/file mentions, images, drafts, steer/queue. */
+interface MentionOption {
+  label: string;
+  hint: string;
+  insert: string;
+  session?: SessionSummary;
+}
+
+/** Message composer: slash/file/session mentions, images, `!` shell mode, drafts, steer/queue. */
 export function Composer(props: ComposerProps) {
   const { sessionId, cwd, initialMessage, onModelChange, onSent } = props;
   const state = useSessionStore(sessionId)((s) => s.state);
@@ -68,6 +96,30 @@ export function Composer(props: ComposerProps) {
     if (initialMessage !== undefined) setValue(initialMessage);
     // Only seed once per session.
   }, [sessionId]);
+
+  // "Edit from here": the branch-store draft becomes an editable message with its images.
+  const branchDraft = useBranchStore((s) => s.drafts[sessionId]);
+  const clearBranchDraft = useBranchStore((s) => s.clearDraft);
+  const [editHint, setEditHint] = useState(false);
+  useEffect(() => {
+    if (!branchDraft) return;
+    setValue(branchDraft.text);
+    if (branchDraft.images.length) {
+      setAttachments(
+        branchDraft.images.map((image, index) => ({
+          name: `image-${index + 1}.${image.mimeType.split("/")[1] ?? "png"}`,
+          data: image.data,
+          mimeType: image.mimeType,
+        })),
+      );
+    }
+    setEditHint(true);
+    clearBranchDraft(sessionId);
+  }, [branchDraft, sessionId, clearBranchDraft]);
+
+  const [references, setReferences] = useState<SessionReferenceTarget[]>([]);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [bashPending, setBashPending] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -116,6 +168,8 @@ export function Composer(props: ComposerProps) {
         start: caret - (at[2]?.length ?? 0) - 1,
         end: caret,
       };
+    const hash = parseSessionReferenceQuery(value, caret);
+    if (hash) return { kind: "session", query: hash.query, start: hash.start, end: hash.end };
     return null;
   }, [value]);
 
@@ -136,10 +190,26 @@ export function Composer(props: ComposerProps) {
       return () => clearTimeout(timer);
     }
     if (mention?.kind !== "file") setFiles([]);
+    if (mention?.kind === "session") {
+      const timer = setTimeout(() => {
+        api.sessions
+          .search(mention.query)
+          .then((response) =>
+            setSessions(
+              response.sessions
+                .filter((s) => s.id !== sessionId && !s.isSubagent && !s.archived)
+                .slice(0, 8),
+            ),
+          )
+          .catch(() => setSessions([]));
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+    setSessions([]);
     return undefined;
   }, [mention, commands, sessionId, cwd]);
 
-  const mentionOptions = useMemo(() => {
+  const mentionOptions = useMemo<MentionOption[]>(() => {
     if (!mention) return [];
     const q = mention.query.toLowerCase();
     if (mention.kind === "command") {
@@ -152,25 +222,52 @@ export function Composer(props: ComposerProps) {
           .map((c) => ({ label: c.name, hint: c.description, insert: `/${c.name} ` })),
       ];
     }
-    return files.slice(0, 8).map((file) => ({ label: file, hint: "", insert: `@${file} ` }));
-  }, [mention, commands, files]);
+    if (mention.kind === "file") {
+      return files.slice(0, 8).map((file) => ({ label: file, hint: "", insert: `@${file} ` }));
+    }
+    return sessions
+      .filter(
+        (s) => !q || s.name.toLowerCase().includes(q) || s.firstMessage.toLowerCase().includes(q),
+      )
+      .map((s) => ({
+        label: s.name,
+        hint: s.cwd,
+        insert: `#${s.name} `,
+        session: s,
+      }));
+  }, [mention, commands, files, sessions]);
 
   useEffect(() => {
     setMentionIndex(0);
   }, [mentionOptions.length]);
 
-  const applyMention = (option: { insert: string }) => {
+  const applyMention = (option: MentionOption) => {
     if (!mention) return;
     const el = textareaRef.current;
     const caret = el?.selectionStart ?? value.length;
     const next = `${value.slice(0, mention.start)}${option.insert}${value.slice(caret)}`;
     setValue(next);
+    if (option.session) addReference(option.session);
     requestAnimationFrame(() => {
       const node = textareaRef.current;
       if (!node) return;
       const pos = mention.start + option.insert.length;
       node.focus();
       node.setSelectionRange(pos, pos);
+    });
+  };
+
+  const addReference = (session: SessionSummary) => {
+    setReferences((list) => {
+      if (list.some((r) => r.id === session.id)) return list;
+      if (list.length >= MAX_REFERENCES) {
+        toast.warning(`At most ${MAX_REFERENCES} session references per message`);
+        return list;
+      }
+      return [
+        ...list,
+        { id: session.id, title: session.name, cwd: session.cwd, path: session.path },
+      ];
     });
   };
 
@@ -194,31 +291,51 @@ export function Composer(props: ComposerProps) {
     setAttachments(next);
   };
 
+  /** `!cmd` (or `!!cmd` to keep it out of the context) runs directly in the session's shell. */
+  const shell =
+    attachments.length === 0 && references.length === 0 ? parseShellCommand(value) : null;
+  const bashRunning = state?.bashRunning ?? false;
+
+  const clearComposer = () => {
+    setValue("");
+    setAttachments([]);
+    setReferences([]);
+    setEditHint(false);
+    removeStored(draftKey);
+  };
+
   const send = async () => {
     const text = value.trim();
     if (!text && attachments.length === 0) return;
     if (sending) return;
     setSending(true);
-    const images: ImageContent[] = attachments.map((a) => ({
-      type: "image",
-      data: a.data,
-      mimeType: a.mimeType,
-    }));
     try {
+      if (shell) {
+        setBashPending(true);
+        await branchApi.bash(sessionId, shell.command, shell.excludeFromContext);
+        clearComposer();
+        onSent?.();
+        return;
+      }
+      const images: ImageContent[] = attachments.map((a) => ({
+        type: "image",
+        data: a.data,
+        mimeType: a.mimeType,
+      }));
       const type = isStreaming ? mode : "prompt";
+      const body = references.length ? withSessionReferences(text, references) : text;
       const response = await api.agent.command(sessionId, {
         type,
-        message: text,
+        message: body,
         images: images.length ? images : undefined,
       });
       if (!response.ok) throw new Error(response.error ?? "Send failed");
-      setValue("");
-      setAttachments([]);
-      removeStored(draftKey);
+      clearComposer();
       onSent?.();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     } finally {
+      setBashPending(false);
       setSending(false);
       textareaRef.current?.focus();
     }
@@ -254,7 +371,8 @@ export function Composer(props: ComposerProps) {
 
   const stop = async () => {
     try {
-      await api.agent.command(sessionId, { type: "abort" });
+      if (bashPending || bashRunning) await branchApi.abortBash(sessionId);
+      if (isStreaming) await api.agent.command(sessionId, { type: "abort" });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
@@ -287,12 +405,29 @@ export function Composer(props: ComposerProps) {
   const usage = state?.contextUsage ?? null;
   const model = state?.model ?? null;
   const levels = state?.thinkingLevels ?? [];
+  const busy = isStreaming || bashRunning || bashPending;
 
   return (
     <div className="bg-card border-t px-4 pt-3 pb-3 md:px-8">
       <div className="mx-auto w-full max-w-3xl">
+        {editHint && (
+          <div className="mb-2 flex items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs">
+            <GitBranch className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1">
+              Editing from here — sending starts a new branch at this message.
+            </span>
+            <button
+              type="button"
+              className="text-muted-foreground hover:text-foreground"
+              onClick={() => setEditHint(false)}
+              aria-label="Dismiss edit hint"
+            >
+              <X className="size-3.5" />
+            </button>
+          </div>
+        )}
         <div className="bg-background focus-within:ring-ring/40 rounded-xl border shadow-sm focus-within:ring-2">
-          {attachments.length > 0 && (
+          {(attachments.length > 0 || references.length > 0) && (
             <div className="flex flex-wrap gap-2 px-3 pt-3">
               {attachments.map((attachment, index) => (
                 <AttachmentChip
@@ -300,6 +435,27 @@ export function Composer(props: ComposerProps) {
                   name={attachment.name}
                   onRemove={() => setAttachments((list) => list.filter((_, i) => i !== index))}
                 />
+              ))}
+              {references.map((reference) => (
+                <Badge
+                  key={reference.id}
+                  variant="secondary"
+                  className="h-7 max-w-[14rem] gap-1 px-2 font-normal"
+                  title={reference.path}
+                >
+                  <Hash className="size-3 shrink-0" />
+                  <span className="truncate">{reference.title}</span>
+                  <button
+                    type="button"
+                    className="hover:text-foreground -ml-0.5"
+                    onClick={() =>
+                      setReferences((list) => list.filter((r) => r.id !== reference.id))
+                    }
+                    aria-label={`Remove reference ${reference.title}`}
+                  >
+                    <X className="size-3" />
+                  </button>
+                </Badge>
               ))}
             </div>
           )}
@@ -322,11 +478,16 @@ export function Composer(props: ComposerProps) {
                 }
               }}
               placeholder={
-                isStreaming
-                  ? "Steer or queue a message…"
-                  : "Message the agent…  (/ commands, @ files)"
+                shell
+                  ? "Shell command…"
+                  : isStreaming
+                    ? "Steer or queue a message…"
+                    : "Message the agent…  (/ commands, @ files, # sessions, ! shell)"
               }
-              className="max-h-80 min-h-[52px] resize-none border-0 bg-transparent px-4 py-3 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent"
+              className={cn(
+                "max-h-80 min-h-[52px] resize-none border-0 bg-transparent px-4 py-3 text-sm shadow-none focus-visible:ring-0 dark:bg-transparent",
+                shell && "font-mono text-xs",
+              )}
               rows={2}
               aria-label="Message"
             />
@@ -334,7 +495,7 @@ export function Composer(props: ComposerProps) {
               <div className="bg-popover text-popover-foreground absolute bottom-full left-3 z-20 mb-2 max-h-72 w-[min(32rem,calc(100%-1.5rem))] overflow-y-auto rounded-lg border p-1 shadow-md">
                 {mentionOptions.map((option, index) => (
                   <button
-                    key={option.insert}
+                    key={`${index}-${option.insert}`}
                     type="button"
                     onMouseDown={(e) => {
                       e.preventDefault();
@@ -386,20 +547,25 @@ export function Composer(props: ComposerProps) {
             <div className="ml-auto flex items-center gap-1">
               {isStreaming && (
                 <div className="bg-muted mr-1 inline-flex rounded-md p-0.5 text-xs">
-                  {(["steer", "follow_up"] as const).map((value_) => (
+                  {(["steer", "follow_up"] as const).map((modeValue) => (
                     <button
-                      key={value_}
+                      key={modeValue}
                       type="button"
-                      onClick={() => setMode(value_)}
+                      onClick={() => setMode(modeValue)}
                       className={cn(
                         "rounded px-2 py-0.5",
-                        mode === value_ ? "bg-background shadow-sm" : "text-muted-foreground",
+                        mode === modeValue ? "bg-background shadow-sm" : "text-muted-foreground",
                       )}
                     >
-                      {value_ === "steer" ? "Steer" : "Queue"}
+                      {modeValue === "steer" ? "Steer" : "Queue"}
                     </button>
                   ))}
                 </div>
+              )}
+              {(bashRunning || bashPending) && (
+                <Badge variant="secondary" className="mr-1 gap-1 font-normal">
+                  <Terminal className="size-3" /> running
+                </Badge>
               )}
               {usage && (
                 <span
@@ -426,7 +592,7 @@ export function Composer(props: ComposerProps) {
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
-              {isStreaming ? (
+              {busy ? (
                 <Button
                   size="icon"
                   className="size-9 rounded-full"
@@ -441,10 +607,13 @@ export function Composer(props: ComposerProps) {
                   className="size-9 rounded-full"
                   onClick={send}
                   disabled={sending || (!value.trim() && attachments.length === 0)}
-                  aria-label="Send"
+                  aria-label={shell ? "Run shell command" : "Send"}
+                  title={shell ? "Run in shell" : "Send"}
                 >
                   {sending ? (
                     <Loader2 className="size-4 animate-spin" />
+                  ) : shell ? (
+                    <Terminal className="size-4" />
                   ) : (
                     <ArrowUp className="size-4" />
                   )}
@@ -454,7 +623,9 @@ export function Composer(props: ComposerProps) {
           </div>
         </div>
         <p className="text-muted-foreground mt-1.5 px-1 text-[11px]">
-          Enter to send · Shift+Enter for a new line · {state?.cwd ?? cwd}
+          {shell
+            ? `Runs in the session shell${shell.excludeFromContext ? " and is excluded from the context (!! prefix)" : ""} · Enter to run`
+            : `Enter to send · Shift+Enter for a new line · !cmd runs in the shell · ${state?.cwd ?? cwd}`}
         </p>
       </div>
     </div>

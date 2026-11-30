@@ -42,7 +42,7 @@ export class ApiRequestError extends Error {
   }
 }
 
-async function request<T>(input: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(input: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body !== undefined && typeof init.body === "string" && !headers.has("content-type")) {
     headers.set("content-type", "application/json");

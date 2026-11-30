@@ -12,6 +12,10 @@ import {
   type SessionInfo,
   SessionManager,
   Settings,
+  type SubagentLifecyclePayload,
+  type SubagentProgressPayload,
+  TASK_SUBAGENT_LIFECYCLE_CHANNEL,
+  TASK_SUBAGENT_PROGRESS_CHANNEL,
 } from "@oh-my-pi/pi-coding-agent";
 import { cfgCompactionEnabled } from "@oh-my-pi/pi-coding-agent/session/context-settings";
 import { cfgRetryEnabled } from "@oh-my-pi/pi-coding-agent/session/settings";
@@ -29,13 +33,15 @@ import type {
   CreateSessionResponse,
   SessionSummary,
   StreamEvent,
+  SubagentInfo,
   UiRequest,
   UiRequestBody,
   UiResponse,
 } from "../shared/types";
 import { getWebEnv } from "./env";
 import { describeModels } from "./models";
-import { badRequest, notFound } from "./security";
+import { notifyPush } from "./push";
+import { badRequest, conflict, notFound } from "./security";
 import { createUiContext, type PendingUi } from "./ui-context";
 
 function requireThinkingLevel(value: string | null | undefined): ThinkingLevel | undefined {
@@ -61,6 +67,11 @@ const BACKLOG_LIMIT_EVENTS = 5000;
 const DROPPABLE_EVENTS = new Set(["tool_execution_update", "message_update", "tool_stream_update"]);
 const SWEEP_INTERVAL_MS = 30_000;
 const LIST_CACHE_MS = 5_000;
+/** Progress frames are frequent; the subagent strip only needs a few per second. */
+const SUBAGENT_FLUSH_MS = 250;
+const SUBAGENT_LIMIT = 50;
+/** `[title](#session:<id>)` tokens a `#` reference inserts into a prompt. */
+const SESSION_REFERENCE_RE = /\[([^\]\n]*)\]\(#session:([^\s)]+)\)/g;
 
 export type AgentEventListener = (event: StreamEvent) => void;
 
@@ -85,6 +96,11 @@ export interface AgentEntry {
   spawnOptions: SpawnOptions;
   createdAt: number;
   goal: string | null;
+  /** Subagents spawned by this session, keyed by subagent id, in start order. */
+  subagents: Map<string, SubagentInfo>;
+  /** Bus/listener teardown run on dispose. */
+  unsubscribers: (() => void)[];
+  subagentTimer: Timer | null;
 }
 
 export interface SharedServices {
@@ -265,6 +281,9 @@ export class AgentRegistry {
       },
       createdAt: Date.now(),
       goal: null,
+      subagents: new Map(),
+      unsubscribers: [],
+      subagentTimer: null,
     };
     this.entries.set(entry.id, entry);
     result.setToolUIContext?.(createUiContext(this, entry, entry.pendingUi), true);
@@ -278,10 +297,13 @@ export class AgentRegistry {
           type: "session_ended",
           leafId: session.sessionManager.getLeafId() ?? undefined,
         });
+        const [title, body] = pushPayloadFor(event);
+        if (title) void notifyPush(entry.id, title, body);
         this.invalidateList();
         this.#listVersion++;
       }
     });
+    this.#trackSubagents(entry);
     this.#startSweeper();
     logger.info("[pi-web] session loaded", { id: entry.id, cwd: options.cwd });
     return entry;
@@ -296,6 +318,16 @@ export class AgentRegistry {
       pending.resolve({ cancelled: true });
     }
     entry.pendingUi.clear();
+    if (entry.subagentTimer) clearTimeout(entry.subagentTimer);
+    entry.subagentTimer = null;
+    for (const unsubscribe of entry.unsubscribers) {
+      try {
+        unsubscribe();
+      } catch (error) {
+        logger.warn("[pi-web] listener failed", { error: String(error) });
+      }
+    }
+    entry.unsubscribers.length = 0;
     const listeners = [...entry.listeners];
     entry.listeners.clear();
     const final: StreamEvent = {
@@ -398,8 +430,154 @@ export class AgentRegistry {
   }
 
   // -------------------------------------------------------------------------
+  // Subagents
+  // -------------------------------------------------------------------------
+
+  /** Follow the session's subagent bus and publish snapshots as `subagent` frames. */
+  #trackSubagents(entry: AgentEntry): void {
+    const bus = entry.result.subagentEventBus;
+    if (!bus) return;
+    const subagents = entry.subagents;
+    const flush = () => {
+      if (entry.subagentTimer) return;
+      entry.subagentTimer = setTimeout(() => {
+        entry.subagentTimer = null;
+        this.#flushSubagents(entry);
+      }, SUBAGENT_FLUSH_MS);
+      entry.subagentTimer.unref?.();
+    };
+    entry.unsubscribers.push(
+      bus.on(TASK_SUBAGENT_LIFECYCLE_CHANNEL, (data) => {
+        const payload = data as SubagentLifecyclePayload | undefined;
+        if (!payload || typeof payload.id !== "string") return;
+        if (payload.status === "started") {
+          if (!subagents.has(payload.id)) {
+            if (subagents.size >= SUBAGENT_LIMIT) {
+              // Drop the oldest finished subagent to make room.
+              const oldest = [...subagents.values()].find((s) => s.status !== "running");
+              if (oldest) subagents.delete(oldest.id);
+            }
+            subagents.set(payload.id, {
+              id: payload.id,
+              index: payload.index,
+              agent: payload.agent,
+              agentSource: payload.agentSource,
+              status: "running",
+              task: payload.description ?? "",
+              description: payload.description,
+              sessionFile: payload.sessionFile,
+              sessionId: sessionIdFromFile(payload.sessionFile),
+              parentToolCallId: payload.parentToolCallId,
+              detached: payload.detached,
+              toolCount: 0,
+              tokens: 0,
+              cost: 0,
+              durationMs: 0,
+            });
+          }
+        } else {
+          const existing = subagents.get(payload.id);
+          if (existing) {
+            existing.status = payload.status;
+            existing.detached = payload.detached ?? existing.detached;
+          }
+        }
+        if (payload.sessionFile) {
+          const target = subagents.get(payload.id);
+          if (target) {
+            target.sessionFile = payload.sessionFile;
+            target.sessionId ??= sessionIdFromFile(payload.sessionFile);
+          }
+        }
+        // Lifecycle changes are rare; publish them immediately.
+        this.#flushSubagents(entry);
+      }),
+      bus.on(TASK_SUBAGENT_PROGRESS_CHANNEL, (data) => {
+        const payload = data as SubagentProgressPayload | undefined;
+        const progress = payload?.progress;
+        if (!progress || typeof progress.id !== "string") return;
+        const info = subagents.get(progress.id);
+        // Lifecycle always precedes progress; ignore anything unknown.
+        if (!info) return;
+        info.status = progress.status === "pending" ? "running" : progress.status;
+        info.task = progress.task || info.task;
+        info.description = progress.description ?? info.description;
+        info.lastIntent = progress.lastIntent;
+        info.currentTool = progress.currentTool;
+        info.streaming = Boolean(progress.streaming);
+        info.toolCount = progress.toolCount;
+        info.tokens = progress.tokens;
+        info.cost = progress.cost;
+        info.durationMs = progress.durationMs;
+        info.model = progress.resolvedModel;
+        info.thinkingLevel = progress.resolvedThinkingLevel;
+        info.contextTokens = progress.contextTokens;
+        info.contextWindow = progress.contextWindow;
+        if (payload.sessionFile) {
+          info.sessionFile = payload.sessionFile;
+          info.sessionId ??= sessionIdFromFile(payload.sessionFile);
+        }
+        flush();
+      }),
+    );
+  }
+
+  #flushSubagents(entry: AgentEntry): void {
+    if (entry.subagentTimer) {
+      clearTimeout(entry.subagentTimer);
+      entry.subagentTimer = null;
+    }
+    const subagents = [...entry.subagents.values()].sort((a, b) => a.index - b.index);
+    this.#emit(entry, { type: "subagent", subagents });
+  }
+
+  /**
+   * fork/branch move the live AgentSession onto a new session file, so the entry
+   * has to follow: subscribers stay attached to the entry object, but lookups by
+   * the old id must find the (now frozen) old file instead of this live session.
+   */
+  #rekey(entry: AgentEntry): string {
+    const newId = entry.session.sessionManager.getSessionId();
+    if (newId === entry.id) return entry.id;
+    const from = entry.id;
+    this.entries.delete(from);
+    entry.id = newId;
+    this.entries.set(newId, entry);
+    this.#emit(entry, { type: "session_moved", movedFrom: from, movedTo: newId });
+    logger.info("[pi-web] session moved", { from, to: newId });
+    return newId;
+  }
+
+  /**
+   * Expand `[title](#session:<id>)` reference tokens into a block the agent can act
+   * on: omp has no session-reading tool, but the session file is plain JSONL the
+   * `read` tool can open, so the block names the file and quotes the first message.
+   */
+  async #expandSessionReferences(message: string): Promise<string> {
+    SESSION_REFERENCE_RE.lastIndex = 0;
+    const ids = new Set<string>();
+    for (const match of message.matchAll(SESSION_REFERENCE_RE)) ids.add(match[2]);
+    if (ids.size === 0) return message;
+    const sessions = await this.listSessions();
+    return message.replace(SESSION_REFERENCE_RE, (_match, title: string, id: string) => {
+      const info = sessions.find((s) => s.id === id || s.path === id);
+      if (!info) return `# Session reference: ${title.trim()} (session ${id} not found)`;
+      const first = info.firstMessage.replace(/\s+/g, " ").trim().slice(0, 400);
+      return [
+        `# Session reference: ${info.title?.trim() || title.trim() || id}`,
+        `Session file: ${info.path}`,
+        `Project: ${info.cwd}`,
+        first ? `First message: ${first}` : "",
+        "The session file is JSONL (one entry per line); read it with the read tool if you need the conversation.",
+      ]
+        .filter(Boolean)
+        .join("\n");
+    });
+  }
+
+  // -------------------------------------------------------------------------
   // Commands
-  // ----------------------------------------------------------------@
+  // -------------------------------------------------------------------------
 
   async command(id: string, command: AgentCommand): Promise<object> {
     const entry = await this.ensure(id);
@@ -409,24 +587,61 @@ export class AgentRegistry {
         this.#emit(entry, { type: "error", message: String(error) });
       });
     };
+    const requireIdle = (action: string) => {
+      if (session.isStreaming || session.isCompacting) {
+        throw conflict(`session is busy; ${action} aborted`);
+      }
+    };
     switch (command.type) {
-      case "prompt":
+      case "prompt": {
+        const message = await this.#expandSessionReferences(command.message);
         background(
-          session.prompt(command.message, {
+          session.prompt(message, {
             images: command.images,
             streamingBehavior: command.streamingBehavior,
           }),
         );
         return { accepted: true };
+      }
       case "steer":
-        background(session.steer(command.message, command.images));
+        background(
+          session.steer(await this.#expandSessionReferences(command.message), command.images),
+        );
         return { accepted: true };
       case "follow_up":
-        background(session.followUp(command.message, command.images));
+        background(
+          session.followUp(await this.#expandSessionReferences(command.message), command.images),
+        );
         return { accepted: true };
       case "abort":
         session.abort();
+        session.abortBash();
         return { accepted: true };
+      case "abort_bash":
+        session.abortBash();
+        return { accepted: true };
+      case "bash": {
+        const cmd = command.command.trim();
+        if (!cmd) throw badRequest("command is required");
+        if (session.isBashRunning) throw conflict("a bash command is already running");
+        const result = await session.executeBash(cmd, undefined, {
+          excludeFromContext: command.excludeFromContext,
+          onRecorded: (message) => {
+            // executeBash appends the message directly, bypassing session.subscribe;
+            // replay it as message_end so clients render the same card.
+            this.#emit(entry, { type: "event", event: { type: "message_end", message } });
+          },
+        });
+        entry.lastActivity = Date.now();
+        return {
+          output: result.output,
+          exitCode: result.exitCode ?? null,
+          cancelled: result.cancelled,
+          truncated: Boolean(result.truncated),
+          timedOut: result.timedOut,
+          images: result.images,
+        };
+      }
       case "set_model": {
         const model = session.modelRegistry
           .getAvailable("chat")
@@ -440,19 +655,36 @@ export class AgentRegistry {
         session.setThinkingLevel(requireConfiguredThinkingLevel(command.thinkingLevel));
         return { accepted: true };
       case "fork": {
-        await session.fork(command.entryId);
+        requireIdle("fork");
+        const ok = await session.fork(command.entryId);
+        if (!ok) throw conflict("fork cancelled by a session_before_branch hook");
+        const sessionId = this.#rekey(entry);
         this.invalidateList();
-        return { sessionId: session.sessionId };
+        return { sessionId, path: session.sessionFile ?? "" };
       }
       case "branch": {
+        requireIdle("branch");
         const result = await session.branch(command.entryId, { requireIdle: true });
+        const sessionId = this.#rekey(entry);
         this.invalidateList();
-        return result;
+        return {
+          sessionId,
+          path: session.sessionFile ?? "",
+          selectedText: result.selectedText,
+          selectedImages: result.selectedImages,
+          cancelled: result.cancelled,
+        };
       }
       case "navigate_tree": {
-        const result = await session.navigateTree(command.targetId, {});
+        requireIdle("navigate");
+        const result = await session.navigateTree(command.targetId, { requireIdle: true });
         this.invalidateList();
-        return result;
+        return {
+          accepted: !result.cancelled,
+          leafId: session.sessionManager.getLeafId(),
+          editorText: result.editorText ?? null,
+          editorImages: result.editorImages ?? [],
+        };
       }
       case "compact":
         background(session.compact());
@@ -563,6 +795,8 @@ export class AgentRegistry {
       fastModeEnabled: session.isFastModeEnabled(),
       goal: entry.goal,
       pendingUiRequestIds: [...entry.pendingUi.keys()],
+      leafId: session.sessionManager.getLeafId(),
+      bashRunning: session.isBashRunning,
     };
   }
 
@@ -654,6 +888,13 @@ function isDirectory(path: string): boolean {
   return Boolean(stat?.isDirectory());
 }
 
+/** Session ids are the basename of `<id>.jsonl` files (subagents write `<parent>/<agentId>.jsonl`). */
+function sessionIdFromFile(file: string | undefined): string | undefined {
+  if (!file) return undefined;
+  const base = file.split(/[\\/]/).pop() ?? "";
+  return base.replace(/\.jsonl$/, "") || undefined;
+}
+
 export function summarize(
   info: SessionInfo,
   pinned: boolean,
@@ -703,4 +944,17 @@ export function projectRootOf(cwd: string): string {
   }
   projectRootCache.set(cwd, root);
   return root;
+}
+
+/** Title/body for the web-push notification sent when a run finishes. */
+function pushPayloadFor(event: {
+  messages?: ReadonlyArray<{ role: string; stopReason?: string; errorMessage?: string }>;
+}): [string, string] {
+  const last = event.messages?.findLast((m) => m.role === "assistant");
+  if (!last) return ["", ""];
+  if (last.stopReason === "aborted") return ["", ""];
+  if (last.stopReason === "error") {
+    return ["pi-web: run failed", last.errorMessage ?? "The agent stopped with an error."];
+  }
+  return ["pi-web: session finished", "The agent finished its turn."];
 }

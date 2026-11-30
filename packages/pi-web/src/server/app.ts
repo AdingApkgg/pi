@@ -5,8 +5,14 @@ import { requireAuth } from "@/server/auth";
 import { agentRoutes } from "@/server/routes/agent";
 import { configRoutes } from "@/server/routes/config";
 import { fileRoutes } from "@/server/routes/files";
+import { mcpRoutes } from "@/server/routes/mcp";
+import { modelRoutes } from "@/server/routes/models";
+import { pluginRoutes } from "@/server/routes/plugins";
+import { pushRoutes } from "@/server/routes/push";
 import { sessionRoutes } from "@/server/routes/sessions";
+import { skillsRoutes } from "@/server/routes/skills";
 import { terminalRoutes } from "@/server/routes/terminal";
+import { worktreeRoutes } from "@/server/routes/worktrees";
 import { HttpError } from "@/server/security";
 import type { ApiError } from "@/shared/types";
 
@@ -49,6 +55,12 @@ export function createApiApp(options: AppOptions): Hono {
     "/",
     configRoutes({ registry, version: options.version, ompVersion: options.ompVersion }),
   );
+  api.route("/", modelRoutes({ registry }));
+  api.route("/push", pushRoutes({ registry }));
+  api.route("/worktrees", worktreeRoutes({ registry }));
+  api.route("/", mcpRoutes({ registry }));
+  api.route("/", skillsRoutes({ registry }));
+  api.route("/", pluginRoutes({ registry }));
 
   api.notFound((c) =>
     c.json<ApiError>({ error: `no such endpoint: ${c.req.path}`, code: "not_found" }, 404),
@@ -74,7 +86,10 @@ export const pageAuth: MiddlewareHandler = async (c, next) => {
   // before knowing whether it is signed in, static assets and the health check.
   if (path === "/login" || path.startsWith("/login.") || path.startsWith("/login/")) return next();
   if (path === "/healthz" || path === "/__manifest" || path === "/favicon.ico") return next();
-  if (path.startsWith("/assets/")) return next();
+  if (path.startsWith("/assets/") || path.startsWith("/icons/")) return next();
+  // PWA shell: the service worker and manifest must be reachable before login.
+  if (path === "/sw.js" || path === "/manifest.webmanifest" || path === "/favicon.svg")
+    return next();
   return requireAuth(c, next);
 };
 

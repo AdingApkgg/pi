@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { LinksFunction, MetaFunction } from "react-router";
 import {
   isRouteErrorResponse,
@@ -11,10 +12,15 @@ import {
 import { Toaster } from "sonner";
 import appCss from "@/app/app.css?url";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { themeInitScript } from "@/hooks/use-theme";
+import { registerSw } from "@/lib/push";
+import { bindFaviconBadge } from "@/lib/unread-store";
 
 export const links: LinksFunction = () => [
   { rel: "stylesheet", href: appCss },
   { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
+  { rel: "manifest", href: "/manifest.webmanifest" },
+  { rel: "apple-touch-icon", href: "/icons/icon-192.png" },
 ];
 
 export const meta: MetaFunction = () => [
@@ -23,10 +29,12 @@ export const meta: MetaFunction = () => [
   { name: "theme-color", content: "oklch(0.145 0 0)" },
 ];
 
-/** Applies the saved theme before paint so there is no flash. */
-const themeScript = `(function(){try{var t=localStorage.getItem("pi-web:theme");var d=t==="dark"||((!t||t==="system")&&matchMedia("(prefers-color-scheme: dark)").matches);var c=document.documentElement.classList;d?c.add("dark"):c.remove("dark");}catch(e){}})();`;
-
 export function Layout({ children }: { children: React.ReactNode }) {
+  // Service worker (PWA + web push) and the unread-count favicon badge.
+  useEffect(() => {
+    void registerSw();
+    return bindFaviconBadge();
+  }, []);
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -34,7 +42,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         <meta name="color-scheme" content="light dark" />
         <Meta />
         <Links />
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-dvh font-sans">
         <TooltipProvider delayDuration={200}>

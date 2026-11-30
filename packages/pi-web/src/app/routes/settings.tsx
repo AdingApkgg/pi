@@ -1,8 +1,12 @@
-import { KeyRound, LogOut, Plug, RefreshCw, Server, Settings2, Sparkles } from "lucide-react";
+import { KeyRound, LogOut, Plug, Server, Settings2, Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AppShell, useGlobalShortcuts } from "@/components/app-shell";
+import { ModelsSettings } from "@/components/models/models-settings";
+import { PushSettings } from "@/components/platform/push-settings";
+import { ThemePicker } from "@/components/platform/theme-picker";
 import { Sidebar } from "@/components/sidebar";
+import { ToolsSettings } from "@/components/tools/tools-settings";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,16 +22,15 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { useTheme } from "@/hooks/use-theme";
 import { api, cancelOAuthLogin, runOAuthLogin, submitLoginCode } from "@/lib/api";
 import { useLists } from "@/lib/lists-store";
 import type {
   ApiKeyStatus,
   GeneralSettings,
-  McpServerEntry,
   ModelOption,
   OAuthProviderInfo,
   ServerInfo,
-  SkillInfo,
 } from "@/shared/types";
 
 export default function Component() {
@@ -50,13 +53,13 @@ export default function Component() {
             <GeneralPane />
           </TabsContent>
           <TabsContent value="models">
-            <ModelsPane />
+            <ModelsSettings />
           </TabsContent>
           <TabsContent value="providers">
             <ProvidersPane />
           </TabsContent>
           <TabsContent value="tools">
-            <ToolsPane />
+            <ToolsSettings />
           </TabsContent>
           <TabsContent value="server">
             <ServerPane />
@@ -73,6 +76,13 @@ function GeneralPane() {
   const [saving, setSaving] = useState(false);
   const [defaultModel, setDefaultModel] = useState<string>("");
   const [models, setModels] = useState<ModelOption[]>([]);
+  const [theme] = useTheme();
+
+  // Keep the server-side copy of the theme choice in sync (used by other devices).
+  useEffect(() => {
+    if (ui && ui.theme !== theme) void saveTheme(theme);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveTheme closes over ui
+  }, [theme]);
 
   useEffect(() => {
     api
@@ -111,7 +121,6 @@ function GeneralPane() {
         theme,
       });
       setUi(response);
-      document.documentElement.classList.toggle("dark", theme === "dark");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : String(error));
     }
@@ -145,23 +154,11 @@ function GeneralPane() {
             server.
           </CardDescription>
         </CardHeader>
-        <CardContent className="flex items-center gap-4">
-          <Label htmlFor="theme">Theme</Label>
-          <Select
-            value={ui?.theme ?? "system"}
-            onValueChange={(value) => void saveTheme(value as "light" | "dark" | "system")}
-          >
-            <SelectTrigger id="theme" className="w-48">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="system">System</SelectItem>
-              <SelectItem value="light">Light</SelectItem>
-              <SelectItem value="dark">Dark</SelectItem>
-            </SelectContent>
-          </Select>
+        <CardContent>
+          <ThemePicker />
         </CardContent>
       </Card>
+      <PushSettings />
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
@@ -284,85 +281,6 @@ function ToggleRow(props: { label: string; checked: boolean; onChange: (value: b
       <Switch id={`toggle-${label}`} checked={checked} onCheckedChange={onChange} />
       <Label htmlFor={`toggle-${label}`}>{label}</Label>
     </div>
-  );
-}
-
-function ModelsPane() {
-  const [models, setModels] = useState<ModelOption[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [version, setVersion] = useState(0);
-
-  useEffect(() => {
-    setLoading(true);
-    api
-      .models()
-      .then((response) => {
-        setModels(response.models);
-      })
-      .catch((error: unknown) => toast.error(String(error)))
-      .finally(() => setLoading(false));
-  }, [version]);
-
-  const byProvider = new Map<string, ModelOption[]>();
-  for (const model of models) {
-    const list = byProvider.get(model.provider) ?? [];
-    list.push(model);
-    byProvider.set(model.provider, list);
-  }
-
-  return (
-    <Card>
-      <CardHeader className="flex-row items-center justify-between space-y-0">
-        <div className="flex flex-col gap-1.5">
-          <CardTitle className="text-base">Models</CardTitle>
-          <CardDescription>
-            Everything omp's model registry can see with the credentials configured on the server.
-            Pick the default in General.
-          </CardDescription>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setVersion((v) => v + 1)}
-          disabled={loading}
-        >
-          <RefreshCw className={loading ? "size-3.5 animate-spin" : "size-3.5"} /> Refresh
-        </Button>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5">
-        {[...byProvider.entries()].map(([provider, list]) => (
-          <div key={provider} className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-medium">{provider}</span>
-              <Badge variant="secondary" className="text-[10px] tabular-nums">
-                {list.length}
-              </Badge>
-            </div>
-            <div className="grid gap-1 sm:grid-cols-2">
-              {list.map((model) => (
-                <div
-                  key={`${model.provider}/${model.id}`}
-                  className="flex items-center gap-2 rounded-md border px-2 py-1 text-xs"
-                  title={`${model.api} · context ${model.contextWindow || "?"} · $${model.cost.input}/$${model.cost.output} per MTok`}
-                >
-                  <span className="font-mono">{model.id}</span>
-                  {model.reasoning && (
-                    <Badge variant="outline" className="ml-auto text-[9px]">
-                      reasoning
-                    </Badge>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        ))}
-        {!loading && models.length === 0 && (
-          <p className="text-muted-foreground text-sm">
-            No models discovered. Add a provider credential first.
-          </p>
-        )}
-      </CardContent>
-    </Card>
   );
 }
 
@@ -586,119 +504,6 @@ function ProvidersPane() {
           </CardContent>
         </Card>
       )}
-    </div>
-  );
-}
-
-function ToolsPane() {
-  const [mcp, setMcp] = useState<McpServerEntry[] | null>(null);
-  const [skills, setSkills] = useState<SkillInfo[]>([]);
-  const [cwd, setCwd] = useState("");
-
-  useEffect(() => {
-    api
-      .mcp()
-      .then(setMcp)
-      .catch((error: unknown) => toast.error(String(error)));
-    api
-      .skills()
-      .then((response) => setSkills(response.skills))
-      .catch((error: unknown) => toast.error(String(error)));
-  }, []);
-
-  const reloadProject = async () => {
-    try {
-      const [m, s] = await Promise.all([api.mcp(cwd || undefined), api.skills(cwd || undefined)]);
-      setMcp(m);
-      setSkills(s.skills);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
-    }
-  };
-
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2">
-        <Label htmlFor="project-cwd">Project directory</Label>
-        <Input
-          id="project-cwd"
-          value={cwd}
-          placeholder="optional — merges .omp/mcp.json and project skills"
-          className="font-mono text-xs"
-          onChange={(e) => setCwd(e.target.value)}
-        />
-        <Button variant="outline" size="sm" onClick={() => void reloadProject()}>
-          <RefreshCw className="size-3.5" /> Reload
-        </Button>
-      </div>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">MCP servers</CardTitle>
-          <CardDescription>
-            Edit them in mcp.json (user or project). Changes apply to newly started sessions.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col gap-2">
-          {mcp === null && <p className="text-muted-foreground text-sm">Loading…</p>}
-          {mcp?.length === 0 && (
-            <p className="text-muted-foreground text-sm">No MCP servers configured.</p>
-          )}
-          {mcp?.map((server) => (
-            <div
-              key={`${server.inProject ? "project" : "user"}:${server.name}`}
-              className="flex items-center gap-2 rounded-md border px-3 py-2 text-xs"
-            >
-              <Badge variant={server.enabled ? "default" : "outline"} className="text-[10px]">
-                {server.enabled ? "on" : "off"}
-              </Badge>
-              <span className="font-mono font-medium">{server.name}</span>
-              <span className="text-muted-foreground truncate font-mono">
-                {server.transport === "stdio"
-                  ? `${server.command ?? ""} ${(server.args ?? []).join(" ")}`
-                  : (server.url ?? server.transport)}
-              </span>
-              <span className="flex-1" />
-              <Badge variant="secondary" className="text-[10px]">
-                {server.inProject ? "project" : "user"}
-              </Badge>
-              {server.disabledReason && (
-                <span className="text-destructive text-[10px]">{server.disabledReason}</span>
-              )}
-            </div>
-          ))}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Skills</CardTitle>
-          <CardDescription>
-            Skills are discovered from the agent directory and the project. Install or remove them
-            from the CLI.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-2 sm:grid-cols-2">
-          {skills.length === 0 && <p className="text-muted-foreground text-sm">No skills found.</p>}
-          {skills.map((skill) => (
-            <div key={skill.path} className="flex flex-col gap-0.5 rounded-md border px-3 py-2">
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">{skill.name}</span>
-                <Badge variant="secondary" className="text-[10px]">
-                  {skill.source}
-                </Badge>
-              </div>
-              <span className="text-muted-foreground line-clamp-2 text-xs">
-                {skill.description}
-              </span>
-              <span
-                className="text-muted-foreground truncate font-mono text-[10px]"
-                title={skill.path}
-              >
-                {skill.path}
-              </span>
-            </div>
-          ))}
-        </CardContent>
-      </Card>
     </div>
   );
 }

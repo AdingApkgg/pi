@@ -1,23 +1,39 @@
-import { ArrowDown, PanelRight, Pencil, Trash2 } from "lucide-react";
+import { ArrowDown, Bug, Download, PanelRight, Pencil, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useLoaderData, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { AppShell, type PanelTab, useGlobalShortcuts } from "@/components/app-shell";
+import { StatsPopover } from "@/components/branch/stats-popover";
+import { SubagentPanel, SubagentsStrip } from "@/components/branch/subagents-strip";
+import { TreeNavigator } from "@/components/branch/tree-navigator";
+import { WorktreeSwitcher } from "@/components/branch/worktree-switcher";
 import { Composer } from "@/components/composer";
 import { DialogHost } from "@/components/dialog-host";
+import { ExtUiBar } from "@/components/extui/extui-bar";
 import { FilesPanel } from "@/components/panels/files-panel";
 import { GitPanel } from "@/components/panels/git-panel";
 import { TerminalPanel, useTerminals } from "@/components/panels/terminal-panel";
+import { DebugPanel } from "@/components/platform/debug-panel";
+import { TranscriptMinimap } from "@/components/platform/transcript-minimap";
 import { Sidebar } from "@/components/sidebar";
 import { Transcript } from "@/components/transcript";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useAgentStream } from "@/hooks/use-agent-stream";
 import { api, loaderFetch } from "@/lib/api";
+import { branchApi } from "@/lib/api-branch";
+import { useBranchStore } from "@/lib/branch-store";
 import { useLists } from "@/lib/lists-store";
 import { useSessionStore } from "@/lib/session-store";
-import type { ModelOption, SessionDetail } from "@/shared/types";
+import { useUnreadStore } from "@/lib/unread-store";
+import type { AgentMessage, ModelOption, SessionDetail, SubagentInfo } from "@/shared/types";
 
 export async function loader({ request, params }: { request: Request; params: { id: string } }) {
   const id = decodeURIComponent(params.id);
@@ -43,6 +59,8 @@ export default function Component() {
   const isStreaming = store((s) => s.isStreaming);
   const state = store((s) => s.state);
   const connection = store((s) => s.connection);
+  const messages = store((s) => s.messages);
+  const [showDebug, setShowDebug] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(session.name);
   const [older, setOlder] = useState({
@@ -51,6 +69,28 @@ export default function Component() {
     loading: false,
   });
   const refreshRunning = useLists((s) => s.refreshRunning);
+  const [openSubagent, setOpenSubagent] = useState<SubagentInfo | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const describe = useCallback(
+    (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    [],
+  );
+
+  // Clear the unread badge whenever this session is on screen.
+  useEffect(() => {
+    const mark = () => {
+      if (document.visibilityState === "visible") useUnreadStore.getState().markRead(id);
+    };
+    mark();
+    document.addEventListener("visibilitychange", mark);
+    return () => document.removeEventListener("visibilitychange", mark);
+  }, [id]);
+
+  const jumpTo = useCallback((index: number) => {
+    document
+      .querySelector<HTMLElement>(`[data-message-index="${index}"]`)
+      ?.scrollIntoView({ block: "start", behavior: "smooth" });
+  }, []);
 
   // Hydrate the store once from the loader payload; live events take over afterwards.
   useEffect(() => {
@@ -130,6 +170,88 @@ export default function Component() {
     }
   };
 
+  /** Jump to another node of the session tree and reload the branch that is now active. */
+  const navigateTree = useCallback(
+    async (targetId: string) => {
+      setActionBusy(true);
+      try {
+        const result = await branchApi.navigateTree(id, targetId);
+        if (!result.accepted) {
+          toast.info("Navigation cancelled");
+          return;
+        }
+        const [fresh, agentState] = await Promise.all([
+          api.sessions.get(id, 200),
+          api.agent.state(id),
+        ]);
+        store.getState().setMessages(fresh.context.messages);
+        store.getState().setState(agentState);
+        setOlder({
+          hasMore: fresh.context.hasMore,
+          oldestEntryId: fresh.context.oldestEntryId,
+          loading: false,
+        });
+        if (result.editorText) {
+          useBranchStore.getState().setDraft(id, result.editorText, result.editorImages ?? []);
+        }
+      } catch (error) {
+        toast.error(describe(error));
+      } finally {
+        setActionBusy(false);
+      }
+    },
+    [id, store, describe],
+  );
+
+  /** Fork/edit both move the live session to a new session file, so the page follows it. */
+  const onMessageAction = useCallback(
+    async (action: "fork" | "edit", message: AgentMessage) => {
+      if (actionBusy) return;
+      setActionBusy(true);
+      try {
+        const entryId = await branchApi.entryIdFor(id, message);
+        if (!entryId) {
+          toast.error("Could not locate this message in the session tree");
+          return;
+        }
+        if (action === "fork") {
+          const forked = await branchApi.fork(id, entryId);
+          toast.success("Forked into a new session");
+          navigate(`/sessions/${encodeURIComponent(forked.sessionId)}`);
+          return;
+        }
+        const branched = await branchApi.branch(id, entryId);
+        if (branched.cancelled) {
+          toast.info("Edit cancelled");
+          return;
+        }
+        useBranchStore
+          .getState()
+          .setDraft(branched.sessionId, branched.selectedText, branched.selectedImages);
+        navigate(`/sessions/${encodeURIComponent(branched.sessionId)}`);
+      } catch (error) {
+        toast.error(describe(error));
+      } finally {
+        setActionBusy(false);
+      }
+    },
+    [id, actionBusy, navigate, describe],
+  );
+
+  const openExport = (download: boolean) => {
+    const url = branchApi.exportUrl(id, download);
+    if (!download) {
+      window.open(url, "_blank", "noopener");
+      return;
+    }
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  };
+
   return (
     <AppShell
       sidebar={<Sidebar />}
@@ -196,6 +318,42 @@ export default function Component() {
               {state.model.id}
             </Badge>
           )}
+          <TreeNavigator
+            tree={detail.tree}
+            leafId={state?.leafId ?? detail.leafId}
+            onNavigate={(targetId) => void navigateTree(targetId)}
+            disabled={isStreaming || actionBusy}
+          />
+          <WorktreeSwitcher cwd={session.cwd} className="hidden sm:inline-flex" />
+          <StatsPopover detail={detail} state={state} className="hidden sm:inline-flex" />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-7"
+                aria-label="Export session"
+                title="Export session"
+              >
+                <Download className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => openExport(false)}>Export HTML</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => openExport(true)}>Download HTML</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            onClick={() => setShowDebug((value) => !value)}
+            aria-pressed={showDebug}
+            aria-label="Toggle debug panel"
+            title="Debug panel"
+          >
+            <Bug className="size-3.5" />
+          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -220,13 +378,35 @@ export default function Component() {
               </Button>
             </div>
           )}
-          <Transcript sessionId={id} />
+          <div className="h-full pr-4 lg:pr-8">
+            <Transcript
+              sessionId={id}
+              onMessageAction={(action, message) => void onMessageAction(action, message)}
+              messageActionsBusy={isStreaming || actionBusy}
+            />
+          </div>
+          <TranscriptMinimap
+            messages={messages}
+            onJumpTo={jumpTo}
+            className="absolute inset-y-2 right-1 hidden lg:flex"
+          />
         </div>
+        {showDebug && (
+          <DebugPanel
+            sessionId={id}
+            state={state}
+            connection={connection}
+            className="h-64 shrink-0 border-t"
+          />
+        )}
+        <ExtUiBar sessionId={id} />
         <div className="shrink-0 px-3 pb-3">
+          <SubagentsStrip sessionId={id} onOpen={setOpenSubagent} className="mb-2" />
           <Composer sessionId={id} cwd={session.cwd} onModelChange={onModelChange} />
         </div>
       </div>
       <DialogHost sessionId={id} />
+      <SubagentPanel subagent={openSubagent} onClose={() => setOpenSubagent(null)} />
     </AppShell>
   );
 }

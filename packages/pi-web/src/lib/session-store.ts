@@ -4,6 +4,7 @@ import type {
   AgentSessionEvent,
   AgentState,
   StreamEvent,
+  SubagentInfo,
   ToolCall,
   ToolResultMessage,
   UiRequest,
@@ -38,6 +39,10 @@ export interface SessionSnapshot {
   /** Highest stream sequence applied so far. */
   lastSeq: number;
   notices: { level: "info" | "warning" | "error"; message: string; at: number }[];
+  /** Latest subagent snapshot emitted by the registry (full list, sorted). */
+  subagents: SubagentInfo[];
+  /** Set when the live session was forked/branched onto a new file; the page navigates there. */
+  movedTo: string | null;
 }
 
 type AssistantLike = Extract<AgentMessage, { role: "assistant" }>;
@@ -57,6 +62,8 @@ const initial = (id: string): SessionSnapshot & { id: string } => ({
   followUp: [],
   lastSeq: 0,
   notices: [],
+  subagents: [],
+  movedTo: null,
 });
 
 interface SessionStore extends SessionSnapshot {
@@ -141,6 +148,15 @@ function makeStore(id: string) {
           break;
         case "error":
           patch.error = event.message ?? "unknown error";
+          patch.isStreaming = false;
+          patch.streamMessage = null;
+          break;
+        case "subagent":
+          patch.subagents = event.subagents ?? [];
+          break;
+        case "session_moved":
+          patch.movedTo = event.movedTo ?? null;
+          patch.connection = "closed";
           patch.isStreaming = false;
           patch.streamMessage = null;
           break;
