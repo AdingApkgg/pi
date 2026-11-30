@@ -15,7 +15,10 @@ import { basename, dirname, extname, join, relative, resolve, sep } from "node:p
 import * as vcs from "@oh-my-pi/pi-natives/vcs";
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
+import { parseByteRange } from "@/lib/api-platform";
 import { type AgentRegistry, projectRootOf } from "@/server/agent-registry";
+import { watchFile } from "@/server/files-watch";
 import { badRequest, HttpError } from "@/server/security";
 import type {
   FileEntry,
@@ -26,6 +29,7 @@ import type {
 
 const INLINE_TEXT_LIMIT = 1024 * 1024;
 const UPLOAD_LIMIT = 100 * 1024 * 1024;
+const WATCH_HEARTBEAT_MS = 15_000;
 
 const IMAGE_MIMES: Record<string, string> = {
   ".png": "image/png",
@@ -187,14 +191,8 @@ export function fileRoutes(options: FileRoutesOptions): Hono {
       !IMAGE_MIMES[ext] &&
       (TEXT_EXTENSIONS.has(ext) || isTextName(basename(path)) || mime.startsWith("text/"));
     const size = stat.size;
-    if (c.req.query("raw") === "1" || (!text && size <= INLINE_TEXT_LIMIT * 4)) {
-      return new Response(Bun.file(path), {
-        headers: {
-          "Content-Type": mime || "application/octet-stream",
-          "Cache-Control": "no-store",
-          "X-Content-Type-Options": "nosniff",
-        },
-      });
+    if (c.req.query("raw") === "1") {
+      return serveRaw(path, mime, size, c.req.header("Range"));
     }
     if (!text) {
       const response: FileReadResponse = { path, size, modified: stat.mtimeMs, mime, binary: true };
@@ -214,6 +212,42 @@ export function fileRoutes(options: FileRoutesOptions): Hono {
       binary: false,
     };
     return c.json(response);
+  });
+
+  // SSE: file change notifications for the preview (see watchFile for the event shapes).
+  app.get("/files/watch", async (c) => {
+    const allowed = await roots();
+    const path = await requireInside(c.req.query("path") ?? "", allowed);
+    const stat = statOrNull(path);
+    if (!stat) throw new HttpError(404, `no such file: ${path}`, "not_found");
+    if (stat.isDirectory()) throw badRequest("is a directory");
+    c.header("Content-Type", "text/event-stream; charset=utf-8");
+    c.header("Cache-Control", "no-cache, no-transform");
+    c.header("X-Accel-Buffering", "no");
+    return streamSSE(c, async (stream) => {
+      let closed = false;
+      const done = Promise.withResolvers<void>();
+      const fail = () => {
+        closed = true;
+        done.resolve();
+      };
+      stream.writeSSE({ event: "watching", data: JSON.stringify({ path }) }).catch(fail);
+      stream.onAbort(fail);
+      const unwatch = watchFile(path, (event) => {
+        if (closed) return;
+        stream.writeSSE({ data: JSON.stringify(event) }).catch(fail);
+      });
+      const heartbeat = setInterval(
+        () => stream.writeSSE({ event: "heartbeat", data: "" }).catch(fail),
+        WATCH_HEARTBEAT_MS,
+      );
+      try {
+        await done.promise;
+      } finally {
+        clearInterval(heartbeat);
+        unwatch();
+      }
+    });
   });
 
   app.post("/files/write", async (c) => {
@@ -417,6 +451,40 @@ function statOrNull(path: string) {
   } catch {
     return undefined;
   }
+}
+
+/** Streams a file with HTTP byte-range support (audio/video seeking, PDF lazy loading). */
+function serveRaw(
+  path: string,
+  mime: string | undefined,
+  size: number,
+  rangeHeader: string | undefined,
+) {
+  const headers: Record<string, string> = {
+    "Content-Type": mime || "application/octet-stream",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+    "Accept-Ranges": "bytes",
+  };
+  const range = parseByteRange(rangeHeader, size);
+  if (range === "unsatisfiable") {
+    return new Response(null, {
+      status: 416,
+      headers: { ...headers, "Content-Range": `bytes */${size}` },
+    });
+  }
+  if (range) {
+    const length = range.end - range.start + 1;
+    return new Response(Bun.file(path).slice(range.start, range.end + 1), {
+      status: 206,
+      headers: {
+        ...headers,
+        "Content-Range": `bytes ${range.start}-${range.end}/${size}`,
+        "Content-Length": String(length),
+      },
+    });
+  }
+  return new Response(Bun.file(path), { headers });
 }
 
 function isTextName(name: string): boolean {

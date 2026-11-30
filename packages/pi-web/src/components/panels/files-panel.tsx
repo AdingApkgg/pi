@@ -1,5 +1,8 @@
 import {
   ChevronRight,
+  Download,
+  Eye,
+  EyeOff,
   File as FileIcon,
   FilePen,
   Folder,
@@ -8,17 +11,22 @@ import {
   Save,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Markdown } from "@/components/markdown";
+import { DocxPreview, PdfPreview, SvgPreview } from "@/components/platform/file-previews";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
+import { FILE_WATCH_KEY, useFileWatch } from "@/lib/api-platform";
+import { readStored, writeStored } from "@/lib/local-storage";
 import { cn } from "@/lib/utils";
 import type { FileEntry, FileReadResponse } from "@/shared/types";
 
-const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "ico"]);
+const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif"]);
 const MARKDOWN_EXT = new Set(["md", "markdown", "mdx"]);
+const AUDIO_EXT = new Set(["mp3", "wav", "ogg", "oga", "m4a", "flac", "aac", "opus", "weba"]);
+const VIDEO_EXT = new Set(["mp4", "webm", "mov", "m4v", "mkv", "ogv"]);
 
 function ext(path: string): string {
   return path.split(".").pop()?.toLowerCase() ?? "";
@@ -27,6 +35,14 @@ function ext(path: string): string {
 interface DirNode {
   entry: FileEntry;
   depth: number;
+}
+
+/** True when the viewer can re-fetch the file automatically when it changes on disk. */
+function watchable(file: FileReadResponse): boolean {
+  const extension = ext(file.path);
+  return (
+    IMAGE_EXT.has(extension) || extension === "svg" || extension === "pdf" || extension === "docx"
+  );
 }
 
 /** Left: directory tree. Right: file viewer/editor. */
@@ -38,6 +54,8 @@ export function FilesPanel({ root }: { root: string }) {
   const [draft, setDraft] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [version, setVersion] = useState(0);
+  const [watch, setWatch] = useState(() => readStored(FILE_WATCH_KEY) !== "false");
+  const requestSeq = useRef(0);
 
   const load = useCallback(async (path: string) => {
     try {
@@ -66,18 +84,24 @@ export function FilesPanel({ root }: { root: string }) {
     if (!entries.has(path)) void load(path);
   };
 
-  const open = async (path: string) => {
+  const open = async (path: string, options: { silent?: boolean } = {}) => {
     setSelected(path);
-    setDraft(null);
-    setLoading(true);
+    if (!options.silent) {
+      setDraft(null);
+      setLoading(true);
+    }
+    const request = ++requestSeq.current;
     try {
       const response = await api.files.read(path);
-      setFile(response);
+      if (request === requestSeq.current) setFile(response);
+      return response;
     } catch (error) {
+      if (request !== requestSeq.current) return null;
       toast.error(error instanceof Error ? error.message : String(error));
-      setFile(null);
+      if (!options.silent) setFile(null);
+      return null;
     } finally {
-      setLoading(false);
+      if (!options.silent) setLoading(false);
     }
   };
 
@@ -107,6 +131,13 @@ export function FilesPanel({ root }: { root: string }) {
     }
   };
 
+  const toggleWatch = () => {
+    setWatch((current) => {
+      writeStored(FILE_WATCH_KEY, String(!current));
+      return !current;
+    });
+  };
+
   const rows = useMemo(() => {
     const out: DirNode[] = [];
     const walk = (dir: string, depth: number) => {
@@ -126,7 +157,7 @@ export function FilesPanel({ root }: { root: string }) {
       <div className="bg-muted/30 flex w-56 shrink-0 flex-col border-r">
         <div className="flex items-center gap-1 border-b px-2 py-1">
           <span
-            className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground"
+            className="text-muted-foreground min-w-0 flex-1 truncate font-mono text-[11px]"
             title={root}
           >
             {root.split(/[\\/]/).filter(Boolean).slice(-2).join("/")}
@@ -174,7 +205,7 @@ export function FilesPanel({ root }: { root: string }) {
                     <Folder className="size-3.5 shrink-0 text-sky-500" />
                   )
                 ) : (
-                  <FileIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                  <FileIcon className="text-muted-foreground size-3.5 shrink-0" />
                 )}
                 <span className="min-w-0 flex-1 truncate">{entry.name}</span>
                 <button
@@ -193,12 +224,22 @@ export function FilesPanel({ root }: { root: string }) {
           })}
         </div>
       </div>
-      <div className="min-w-0 flex-1 overflow-auto">
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {!file && !loading && (
           <p className="text-muted-foreground p-6 text-xs">Select a file to view it.</p>
         )}
         {loading && <p className="text-muted-foreground p-6 text-xs">Loading…</p>}
-        {file && <FileViewer file={file} draft={draft} onDraft={setDraft} onSave={save} />}
+        {file && (
+          <FileViewer
+            file={file}
+            draft={draft}
+            onDraft={setDraft}
+            onSave={save}
+            onReload={(path) => open(path, { silent: true })}
+            watch={watch}
+            onToggleWatch={toggleWatch}
+          />
+        )}
       </div>
     </div>
   );
@@ -209,20 +250,51 @@ function FileViewer(props: {
   draft: string | null;
   onDraft: (value: string | null) => void;
   onSave: () => void;
+  onReload: (path: string) => Promise<FileReadResponse | null>;
+  watch: boolean;
+  onToggleWatch: () => void;
 }) {
-  const { file, draft, onDraft, onSave } = props;
+  const { file, draft, onDraft, onSave, onReload, watch, onToggleWatch } = props;
   const extension = ext(file.path);
   const editing = draft !== null;
-  const editable = !file.binary && !file.truncated && extension !== "svg";
+  const editable = !file.binary && extension !== "svg";
+  const canWatch = watch && watchable(file) && !editing;
+  const rawUrl = api.files.rawUrl(file.path);
+
+  // Reload the preview when the file changes on disk (toggled from the toolbar).
+  useFileWatch(
+    canWatch ? file.path : null,
+    (event) => {
+      if (event.type === "change") {
+        void onReload(file.path);
+      } else if (event.type === "rename") {
+        toast.info("File was removed on disk");
+      } else if (event.type === "error") {
+        toast.error(event.message ?? "Watch error");
+      }
+    },
+    canWatch,
+  );
 
   const header = (
-    <div className="bg-muted/40 flex items-center gap-2 border-b px-3 py-1.5">
+    <div className="bg-muted/40 flex items-center gap-1 border-b px-3 py-1.5">
       <span className="min-w-0 flex-1 truncate font-mono text-[11px]" title={file.path}>
         {file.path}
       </span>
       <span className="text-muted-foreground text-[10px] tabular-nums">
         {formatSize(file.size)}
       </span>
+      {watchable(file) && !editing && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          onClick={onToggleWatch}
+          aria-pressed={watch}
+          title={watch ? "Auto-reload on change: on" : "Auto-reload on change: off"}
+        >
+          {watch ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
+        </Button>
+      )}
       {editable && !editing && (
         <Button
           variant="ghost"
@@ -243,7 +315,13 @@ function FileViewer(props: {
           >
             Cancel
           </Button>
-          <Button size="sm" className="h-6 px-2 text-xs" onClick={onSave}>
+          <Button
+            size="sm"
+            className="h-6 px-2 text-xs"
+            onClick={onSave}
+            disabled={file.truncated}
+            title={file.truncated ? "File is truncated; saving would overwrite it" : undefined}
+          >
             <Save className="size-3" /> Save
           </Button>
         </>
@@ -255,11 +333,68 @@ function FileViewer(props: {
     return (
       <>
         {header}
-        <div className="p-4">
+        <div className="min-h-0 flex-1 overflow-auto p-4">
           <img
-            src={api.files.rawUrl(file.path)}
+            src={rawUrl}
             alt={file.path}
             className="max-w-full rounded border"
+            decoding="async"
+          />
+        </div>
+      </>
+    );
+  }
+
+  if (extension === "svg") {
+    return (
+      <>
+        {header}
+        <SvgPreview url={rawUrl} className="min-h-0 flex-1 overflow-auto" />
+      </>
+    );
+  }
+
+  if (extension === "pdf") {
+    return (
+      <>
+        {header}
+        <PdfPreview url={rawUrl} />
+      </>
+    );
+  }
+
+  if (extension === "docx" || extension === "doc") {
+    return (
+      <>
+        {header}
+        <DocxPreview url={rawUrl} />
+      </>
+    );
+  }
+
+  if (AUDIO_EXT.has(extension) || file.mime.startsWith("audio/")) {
+    return (
+      <>
+        {header}
+        <div className="flex flex-1 items-center justify-center p-6">
+          {/* biome-ignore lint/a11y/useMediaCaption: arbitrary local audio files have no caption track */}
+          <audio controls preload="metadata" src={rawUrl} className="w-full max-w-xl" />
+        </div>
+      </>
+    );
+  }
+
+  if (VIDEO_EXT.has(extension) || file.mime.startsWith("video/")) {
+    return (
+      <>
+        {header}
+        <div className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
+          {/* biome-ignore lint/a11y/useMediaCaption: arbitrary local video files have no caption track */}
+          <video
+            controls
+            preload="metadata"
+            src={rawUrl}
+            className="max-h-full max-w-full rounded"
           />
         </div>
       </>
@@ -270,9 +405,14 @@ function FileViewer(props: {
     return (
       <>
         {header}
-        <p className="text-muted-foreground p-6 text-xs">
-          Binary file — download it from the path above.
-        </p>
+        <div className="text-muted-foreground flex flex-wrap items-center gap-3 p-6 text-xs">
+          <span>Binary file — download it or open it with another application.</span>
+          <Button asChild variant="outline" size="sm" className="h-7 text-xs">
+            <a href={rawUrl} download={file.path.split(/[\\/]/).pop() || file.path}>
+              <Download className="size-3" /> Download
+            </a>
+          </Button>
+        </div>
       </>
     );
   }
@@ -287,6 +427,11 @@ function FileViewer(props: {
           className="h-full min-h-[60vh] resize-none rounded-none border-0 font-mono text-xs focus-visible:ring-0"
           spellCheck={false}
         />
+        {file.truncated && (
+          <p className="bg-muted/40 text-muted-foreground border-t px-3 py-1 text-[11px]">
+            Only the first {formatSize(file.content?.length ?? 0)} is loaded — saving is disabled.
+          </p>
+        )}
       </>
     );
   }
@@ -295,9 +440,34 @@ function FileViewer(props: {
     return (
       <>
         {header}
-        <div className="prose-pi max-w-none p-4 text-sm">
+        <div className="prose-pi min-h-0 flex-1 overflow-auto p-4 text-sm">
           <Markdown>{file.content}</Markdown>
         </div>
+      </>
+    );
+  }
+
+  if (file.truncated) {
+    return (
+      <>
+        {header}
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+          <p className="text-muted-foreground text-xs">
+            This file is {formatSize(file.size)}. Only the first{" "}
+            {formatSize(file.content?.length ?? 0)} can be previewed.
+          </p>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => onDraft(file.content ?? "")}
+            disabled={!editable}
+          >
+            <FilePen className="size-3" /> Open in editor
+          </Button>
+        </div>
+        <pre className="text-muted-foreground max-h-48 overflow-auto border-t p-3 font-mono text-[11px] leading-5 whitespace-pre opacity-70">
+          {file.content ?? ""}
+        </pre>
       </>
     );
   }
@@ -305,9 +475,8 @@ function FileViewer(props: {
   return (
     <>
       {header}
-      <pre className="text-muted-foreground overflow-auto p-3 font-mono text-xs leading-5 whitespace-pre">
+      <pre className="text-muted-foreground min-h-0 flex-1 overflow-auto p-3 font-mono text-xs leading-5 whitespace-pre">
         {file.content ?? ""}
-        {file.truncated && "\n\n… truncated (file too large to preview)"}
       </pre>
     </>
   );
