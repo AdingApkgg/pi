@@ -1,25 +1,21 @@
-import { cn } from "cn";
-import { Separator as SeparatorPrimitive } from "radix-ui";
-import type * as React from "react";
+import { Separator as SeparatorPrimitive } from "@cloudflare/kumo/primitives/separator";
+import type { ComponentPropsWithoutRef } from "react";
+import { cn } from "@/lib/utils";
 
-function Separator({
-  className,
-  orientation = "horizontal",
-  decorative = true,
-  ...props
-}: React.ComponentProps<typeof SeparatorPrimitive.Root>) {
+export type SeparatorProps = ComponentPropsWithoutRef<typeof SeparatorPrimitive>;
+
+/** Horizontal or vertical divider line. */
+export function Separator({ className, orientation = "horizontal", ...props }: SeparatorProps) {
   return (
-    <SeparatorPrimitive.Root
+    <SeparatorPrimitive
       data-slot="separator"
-      decorative={decorative}
       orientation={orientation}
+      role="presentation"
       className={cn(
-        "shrink-0 bg-border data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-px",
+        "bg-kumo-line shrink-0 data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-px",
         className,
       )}
       {...props}
     />
   );
 }
-
-export { Separator };

@@ -1,16 +1,15 @@
 import {
-  ChevronDown,
-  ChevronUp,
-  CircleAlert,
-  ClipboardPaste,
+  CaretDown as ChevronDown,
+  CaretUp as ChevronUp,
+  WarningCircle as CircleAlert,
+  Clipboard as ClipboardPaste,
   Copy,
   Info,
-  LoaderCircle,
-  TriangleAlert,
+  CircleNotch as LoaderCircle,
+  Warning as TriangleAlert,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   type ExtUiNotice,
@@ -20,6 +19,7 @@ import {
   useExtUiStore,
 } from "@/lib/extui-store";
 import { t, useLocale } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export interface ExtUiBarProps {

@@ -1,12 +1,12 @@
 import {
   ArrowDown,
   Brain,
-  ChevronRight,
-  CircleAlert,
+  CaretRight as ChevronRight,
+  WarningCircle as CircleAlert,
   Image as ImageIcon,
   Plus,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ExecutionCard } from "@/components/branch/execution-card";
 import { type MessageAction, MessageActions } from "@/components/branch/message-actions";

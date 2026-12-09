@@ -1,12 +1,12 @@
 import { FitAddon } from "@xterm/addon-fit";
-import { Terminal } from "@xterm/xterm";
 import { useCallback, useEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
-import { Plus, Trash2 } from "lucide-react";
-import { toast } from "sonner";
+import { Plus, Trash as Trash2 } from "@phosphor-icons/react";
+import { Terminal } from "@xterm/xterm";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { getLocale, t, useLocale } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { TerminalEvent } from "@/shared/types";
 

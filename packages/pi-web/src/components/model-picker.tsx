@@ -1,4 +1,8 @@
-import { Check, ChevronsUpDown, Search } from "lucide-react";
+import {
+  Check,
+  CaretUpDown as ChevronsUpDown,
+  MagnifyingGlass as Search,
+} from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { create, useStore } from "zustand";
 import { Button } from "@/components/ui/button";

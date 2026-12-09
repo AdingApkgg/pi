@@ -1,4 +1,9 @@
-import { Files, FolderGit2, PanelRight, Terminal as TerminalIcon } from "lucide-react";
+import {
+  Files,
+  Folders as FolderGit2,
+  SidebarSimple as PanelRight,
+  Terminal as TerminalIcon,
+} from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useState } from "react";
 import { SidebarToggleButton } from "@/components/sidebar";
 import { Button } from "@/components/ui/button";

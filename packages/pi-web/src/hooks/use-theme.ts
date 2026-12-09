@@ -183,6 +183,8 @@ export function applyTheme(mode: Theme, name: ThemeName): void {
   if (name === "neutral") root.removeAttribute("data-theme");
   else root.setAttribute("data-theme", name);
   root.classList.toggle("dark", dark);
+  // Kumo components switch on `data-mode`; keep both attributes in sync.
+  root.dataset.mode = dark ? "dark" : "light";
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute("content", themeBackground(name, dark));
 }
@@ -193,7 +195,7 @@ export function applyTheme(mode: Theme, name: ThemeName): void {
  * hook; it is generated from the same THEMES table.
  */
 export const themeInitScript: string =
-  `(function(){try{var M=localStorage.getItem(${JSON.stringify(STORAGE_MODE)}),N=localStorage.getItem(${JSON.stringify(STORAGE_NAME)});var names=${JSON.stringify(THEMES.map((t) => t.name))},dark=${JSON.stringify(THEMES.filter((t) => t.scheme === "dark").map((t) => t.name))};var m=(M==="light"||M==="dark")?M:"system",n=names.indexOf(N)>=0?N:"neutral";var sys=window.matchMedia("(prefers-color-scheme: dark)").matches;var d=dark.indexOf(n)>=0||(n==="neutral"&&(m==="dark"||(m==="system"&&sys)));var r=document.documentElement;if(n==="neutral")r.removeAttribute("data-theme");else r.setAttribute("data-theme",n);r.classList.toggle("dark",d);var t=document.querySelector('meta[name="theme-color"]');if(t)t.setAttribute("content",${JSON.stringify(`__BG__`)}[n==="neutral"?(d?"neutral-dark":"neutral-light"):n]||"");}catch(e){}})();`.replace(
+  `(function(){try{var M=localStorage.getItem(${JSON.stringify(STORAGE_MODE)}),N=localStorage.getItem(${JSON.stringify(STORAGE_NAME)});var names=${JSON.stringify(THEMES.map((t) => t.name))},dark=${JSON.stringify(THEMES.filter((t) => t.scheme === "dark").map((t) => t.name))};var m=(M==="light"||M==="dark")?M:"system",n=names.indexOf(N)>=0?N:"neutral";var sys=window.matchMedia("(prefers-color-scheme: dark)").matches;var d=dark.indexOf(n)>=0||(n==="neutral"&&(m==="dark"||(m==="system"&&sys)));var r=document.documentElement;if(n==="neutral")r.removeAttribute("data-theme");else r.setAttribute("data-theme",n);r.classList.toggle("dark",d);r.dataset.mode=d?"dark":"light";var t=document.querySelector('meta[name="theme-color"]');if(t)t.setAttribute("content",${JSON.stringify(`__BG__`)}[n==="neutral"?(d?"neutral-dark":"neutral-light"):n]||"");}catch(e){}})();`.replace(
     JSON.stringify(`__BG__`),
     JSON.stringify({
       ...Object.fromEntries(

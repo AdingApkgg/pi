@@ -1,21 +1,20 @@
 import {
-  ChevronDown,
-  ChevronRight,
-  CircleAlert,
-  CircleCheck,
-  CloudDownload,
-  FileCog,
+  CaretDown as ChevronDown,
+  CaretRight as ChevronRight,
+  WarningCircle as CircleAlert,
+  CheckCircle as CircleCheck,
+  CloudArrowDown as CloudDownload,
+  FileDashed as FileCog,
   Gauge,
   Globe,
-  LoaderCircle,
+  CircleNotch as LoaderCircle,
   Play,
-  RefreshCw,
-  Save,
-  Search,
+  ArrowsClockwise as RefreshCw,
+  FloppyDisk as Save,
+  MagnifyingGlass as Search,
   Star,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
 import {
   excerpt,
   formatCost,
@@ -42,6 +41,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import { modelsApi } from "@/lib/api-models";
 import { formatDateTime, type MessageKey, t, useLocale } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
 import type { ModelInfo } from "@/shared/types";
 import type {
   DefaultModelRef,

@@ -1,4 +1,9 @@
-import { Ban, CircleCheck, CircleX, Terminal } from "lucide-react";
+import {
+  Prohibit as Ban,
+  CheckCircle as CircleCheck,
+  XCircle as CircleX,
+  TerminalWindow as Terminal,
+} from "@phosphor-icons/react";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { t, useLocale } from "@/lib/i18n";

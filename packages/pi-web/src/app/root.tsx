@@ -9,12 +9,13 @@ import {
   ScrollRestoration,
   useRouteError,
 } from "react-router";
-import { Toaster } from "sonner";
+import "@fontsource-variable/inter";
 import appCss from "@/app/app.css?url";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { themeInitScript } from "@/hooks/use-theme";
 import { t, useLocale } from "@/lib/i18n";
 import { registerSw } from "@/lib/push";
+import { Toaster } from "@/lib/toast";
 import { bindFaviconBadge } from "@/lib/unread-store";
 
 export const links: LinksFunction = () => [
@@ -49,7 +50,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <body className="min-h-dvh font-sans">
         <TooltipProvider delayDuration={200}>
           {children}
-          <Toaster position="bottom-right" richColors closeButton />
+          <Toaster />
         </TooltipProvider>
         <ScrollRestoration />
         <Scripts />

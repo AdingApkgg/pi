@@ -1,16 +1,16 @@
 import {
-  CircleAlert,
-  CircleCheck,
-  Download,
-  FileCode2,
-  LoaderCircle,
-  Pencil,
+  WarningCircle as CircleAlert,
+  CheckCircle as CircleCheck,
+  DownloadSimple as Download,
+  FileCode as FileCode2,
+  CircleNotch as LoaderCircle,
+  PencilSimple as Pencil,
   Play,
   Plus,
-  RefreshCw,
-  Trash2,
-  Unplug,
-} from "lucide-react";
+  ArrowsClockwise as RefreshCw,
+  Trash as Trash2,
+  Plugs as Unplug,
+} from "@phosphor-icons/react";
 import {
   type Dispatch,
   type ReactNode,
@@ -21,7 +21,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -49,6 +48,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ApiRequestError } from "@/lib/api";
 import { toolsApi } from "@/lib/api-tools";
 import { type MessageKey, t, useLocale } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type {
   ExtensionView,

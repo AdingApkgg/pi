@@ -1,4 +1,4 @@
-import { Check, Monitor, Moon, Palette, Sun } from "lucide-react";
+import { Check, Monitor, Moon, Palette, Sun } from "@phosphor-icons/react";
 import { useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import {

@@ -1,6 +1,12 @@
-import { KeyRound, LogOut, Plug, Server, Settings2, Sparkles } from "lucide-react";
+import {
+  Key as KeyRound,
+  SignOut as LogOut,
+  Plug,
+  HardDrives as Server,
+  SlidersHorizontal as Settings2,
+  Sparkle as Sparkles,
+} from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
 import { AppShell, useGlobalShortcuts } from "@/components/app-shell";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { ModelsSettings } from "@/components/models/models-settings";
@@ -27,6 +33,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { api, cancelOAuthLogin, runOAuthLogin, submitLoginCode } from "@/lib/api";
 import { type MessageKey, t, useLocale } from "@/lib/i18n";
 import { useLists } from "@/lib/lists-store";
+import { toast } from "@/lib/toast";
 import type {
   ApiKeyStatus,
   GeneralSettings,

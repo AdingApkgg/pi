@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { answerUiRequest } from "@/lib/api";
 import { t, useLocale } from "@/lib/i18n";
 import { useSessionStore } from "@/lib/session-store";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { UiRequest, UiResponse } from "@/shared/types";
 
@@ -185,11 +185,7 @@ function RequestDialog({ sessionId, request }: { sessionId: string; request: UiR
 
   return (
     <Dialog open modal={method !== "select"}>
-      <DialogContent
-        className="sm:max-w-lg"
-        onEscapeKeyDown={(e) => e.preventDefault()}
-        onInteractOutside={(e) => e.preventDefault()}
-      >
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {parsed.title ||

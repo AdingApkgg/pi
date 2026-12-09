@@ -3,15 +3,14 @@ import {
   Brain,
   GitBranch,
   Hash,
-  ImagePlus,
-  Loader2,
+  Image as ImagePlus,
+  CircleNotch as Loader2,
   Scissors,
   Square,
-  Terminal,
+  TerminalWindow as Terminal,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import {
   parseSessionReferenceQuery,
   parseShellCommand,
@@ -35,6 +34,7 @@ import { useBranchStore } from "@/lib/branch-store";
 import { formatNumber, t, useLocale } from "@/lib/i18n";
 import { readStored, removeStored, writeStored } from "@/lib/local-storage";
 import { useSessionStore } from "@/lib/session-store";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { CommandsInfo, ImageContent, ModelOption, SessionSummary } from "@/shared/types";
 
@@ -475,9 +475,16 @@ export function Composer(props: ComposerProps) {
               ))}
             </div>
           )}
-          <div className="relative">
+          <div
+            className="relative min-w-0 flex-1"
+            ref={(element) => {
+              // Kumo's textarea is not a forwardRef component; grab the DOM node it renders.
+              if (textareaRef.current !== (element?.querySelector("textarea") ?? null)) {
+                textareaRef.current = element?.querySelector("textarea") ?? null;
+              }
+            }}
+          >
             <Textarea
-              ref={textareaRef}
               value={value}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={onKeyDown}

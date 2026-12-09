@@ -1,4 +1,4 @@
-import { Activity } from "lucide-react";
+import { Pulse as Activity } from "@phosphor-icons/react";
 import { useMemo } from "react";
 import { formatCost, formatCount } from "@/components/branch/branch-utils";
 import { Button } from "@/components/ui/button";

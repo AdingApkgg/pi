@@ -1,11 +1,16 @@
-import { ChevronDown, ChevronRight, Copy, Trash2 } from "lucide-react";
+import {
+  CaretDown as ChevronDown,
+  CaretRight as ChevronRight,
+  Copy,
+  Trash as Trash2,
+} from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DEBUG_LIMIT, debugEvents, useDebugStore } from "@/lib/debug-store";
 import { t, useLocale } from "@/lib/i18n";
 import type { SessionSnapshot } from "@/lib/session-store";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { AgentState } from "@/shared/types";
 

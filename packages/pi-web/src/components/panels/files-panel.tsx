@@ -1,18 +1,17 @@
 import {
-  ChevronRight,
-  Download,
+  CaretRight as ChevronRight,
+  DownloadSimple as Download,
   Eye,
-  EyeOff,
+  EyeSlash as EyeOff,
   File as FileIcon,
-  FilePen,
+  NotePencil as FilePen,
   Folder,
   FolderOpen,
-  RefreshCw,
-  Save,
-  Trash2,
-} from "lucide-react";
+  ArrowsClockwise as RefreshCw,
+  FloppyDisk as Save,
+  Trash as Trash2,
+} from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import { Markdown } from "@/components/markdown";
 import { DocxPreview, PdfPreview, SvgPreview } from "@/components/platform/file-previews";
 import { Button } from "@/components/ui/button";
@@ -21,6 +20,7 @@ import { api } from "@/lib/api";
 import { FILE_WATCH_KEY, useFileWatch } from "@/lib/api-platform";
 import { formatBytes, t, useLocale } from "@/lib/i18n";
 import { readStored, writeStored } from "@/lib/local-storage";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { FileEntry, FileReadResponse } from "@/shared/types";
 

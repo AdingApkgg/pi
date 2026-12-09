@@ -1,18 +1,18 @@
 import {
-  ChevronRight,
-  CircleAlert,
-  CircleCheck,
-  FilePen,
+  CaretRight as ChevronRight,
+  WarningCircle as CircleAlert,
+  CheckCircle as CircleCheck,
+  NotePencil as FilePen,
   FileText,
   Globe,
-  ListFilter,
-  Loader2,
-  MessageCircleQuestion,
-  Pencil,
-  Search,
-  Terminal,
+  Funnel as ListFilter,
+  CircleNotch as Loader2,
+  ChatTeardropDots as MessageCircleQuestion,
+  PencilSimple as Pencil,
+  MagnifyingGlass as Search,
+  TerminalWindow as Terminal,
   Wrench,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 import { type ReactNode, useState } from "react";
 import { t, useLocale } from "@/lib/i18n";
 import type { ToolRun } from "@/lib/session-store";

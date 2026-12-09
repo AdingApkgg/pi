@@ -1,6 +1,10 @@
-import { Bell, BellRing, Loader2, Send } from "lucide-react";
+import {
+  Bell,
+  BellRinging as BellRing,
+  CircleNotch as Loader2,
+  PaperPlaneRight as Send,
+} from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -21,6 +25,7 @@ import {
   subscribePush,
   unsubscribePush,
 } from "@/lib/push";
+import { toast } from "@/lib/toast";
 
 export interface PushSettingsProps {
   className?: string;

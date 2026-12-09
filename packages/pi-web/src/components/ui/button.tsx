@@ -1,61 +1,131 @@
-import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
-import { Slot } from "radix-ui";
-import type * as React from "react";
+import { Button as KumoButton, buttonVariants as kumoButtonVariants } from "@cloudflare/kumo";
+import {
+  type ComponentPropsWithoutRef,
+  cloneElement,
+  forwardRef,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { cn } from "@/lib/utils";
 
-const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-  {
-    variants: {
-      variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary/90",
-        destructive:
-          "bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40",
-        outline:
-          "border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
-        ghost: "hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50",
-        link: "text-primary underline-offset-4 hover:underline",
-      },
-      size: {
-        default: "h-9 px-4 py-2 has-[>svg]:px-3",
-        xs: "h-6 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
-        sm: "h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
-        lg: "h-10 rounded-md px-6 has-[>svg]:px-4",
-        icon: "size-9",
-        "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3",
-        "icon-sm": "size-8",
-        "icon-lg": "size-10",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-      size: "default",
-    },
-  },
-);
+export type ButtonVariant = "default" | "secondary" | "outline" | "ghost" | "destructive" | "link";
+export type ButtonSize =
+  | "default"
+  | "xs"
+  | "sm"
+  | "lg"
+  | "icon"
+  | "icon-xs"
+  | "icon-sm"
+  | "icon-lg";
 
-function Button({
-  className,
+type KumoVariant = NonNullable<ComponentPropsWithoutRef<typeof KumoButton>["variant"]>;
+type KumoSize = NonNullable<ComponentPropsWithoutRef<typeof KumoButton>["size"]>;
+
+const VARIANTS: Record<ButtonVariant, KumoVariant> = {
+  default: "primary",
+  secondary: "secondary",
+  outline: "outline",
+  ghost: "ghost",
+  destructive: "destructive",
+  link: "ghost",
+};
+
+const SIZES: Record<ButtonSize, KumoSize> = {
+  default: "base",
+  xs: "xs",
+  sm: "sm",
+  lg: "lg",
+  icon: "base",
+  "icon-xs": "xs",
+  "icon-sm": "sm",
+  "icon-lg": "lg",
+};
+
+const LINK_CLASSES =
+  "h-auto gap-0 px-0 text-kumo-link underline-offset-4 hover:bg-transparent hover:underline";
+
+export interface ButtonProps
+  extends Omit<ComponentPropsWithoutRef<typeof KumoButton>, "variant" | "size" | "shape"> {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  /** Render the single child element as the button (class names are merged onto it). */
+  asChild?: boolean;
+}
+
+/** Class names for a button; usable on links and other custom elements. */
+export function buttonVariants({
   variant = "default",
   size = "default",
-  asChild = false,
-  ...props
-}: React.ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & {
-    asChild?: boolean;
-  }) {
-  const Comp = asChild ? Slot.Root : "button";
-
-  return (
-    <Comp
-      data-slot="button"
-      data-variant={variant}
-      data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
-    />
+  className,
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  className?: string;
+} = {}): string {
+  const icon = size.startsWith("icon");
+  const classes = kumoButtonVariants({
+    variant: VARIANTS[variant],
+    size: SIZES[size],
+    shape: icon ? "square" : "base",
+  });
+  // Explicit width/height instead of `size-*` so consumer `h-*`/`w-*` overrides win.
+  return cn(
+    classes
+      .replace("size-10", "h-10 w-10")
+      .replace("size-9", "h-9 w-9")
+      .replace("size-6.5", "h-6.5 w-6.5")
+      .replace("size-3.5", "h-3.5 w-3.5"),
+    variant === "link" && LINK_CLASSES,
+    className,
   );
 }
 
-export { Button, buttonVariants };
+function onlyChild(children: ReactNode): ReactElement | null {
+  const child = Array.isArray(children) ? children[0] : children;
+  return isValidElement(child) ? child : null;
+}
+
+/**
+ * Button on top of the Cloudflare Kumo button.
+ *
+ * Keeps the variant/size names the app was written against (`default` is
+ * Kumo's `primary`, `icon` is Kumo's square shape) and supports `asChild`.
+ */
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  { variant = "default", size = "default", asChild = false, className, children, ...props },
+  ref,
+) {
+  const classes = buttonVariants({ variant, size, className });
+
+  if (asChild) {
+    const child = onlyChild(children);
+    if (!child) return null;
+    return cloneElement(child, {
+      ...props,
+      ref,
+      className: cn(classes, (child.props as { className?: string }).className),
+    } as never);
+  }
+
+  if (size.startsWith("icon")) {
+    return (
+      <button ref={ref} type="button" className={classes} {...props}>
+        {children}
+      </button>
+    );
+  }
+
+  return (
+    <KumoButton
+      ref={ref}
+      variant={VARIANTS[variant]}
+      size={SIZES[size]}
+      className={cn(variant === "link" && LINK_CLASSES, className)}
+      {...props}
+    >
+      {children}
+    </KumoButton>
+  );
+});

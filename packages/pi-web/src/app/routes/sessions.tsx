@@ -1,7 +1,12 @@
-import { ArrowUpRight, FolderOpen, MessageSquare, Plus, Search } from "lucide-react";
+import {
+  ArrowUpRight,
+  FolderOpen,
+  ChatCircle as MessageSquare,
+  Plus,
+  MagnifyingGlass as Search,
+} from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { toast } from "sonner";
 import { AppShell, useGlobalShortcuts } from "@/components/app-shell";
 import { Sidebar } from "@/components/sidebar";
 import { Badge } from "@/components/ui/badge";
@@ -13,6 +18,7 @@ import { api } from "@/lib/api";
 import { t, useLocale } from "@/lib/i18n";
 import { relativeTime, useLists } from "@/lib/lists-store";
 import { readStored, writeStored } from "@/lib/local-storage";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { SessionSummary } from "@/shared/types";
 

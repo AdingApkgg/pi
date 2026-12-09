@@ -1,5 +1,9 @@
-import { Copy, GitBranch, MoreHorizontal, Pencil } from "lucide-react";
-import { toast } from "sonner";
+import {
+  Copy,
+  GitBranch,
+  DotsThree as MoreHorizontal,
+  PencilSimple as Pencil,
+} from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -9,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { getLocale, t, useLocale } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { AgentMessage } from "@/shared/types";
 

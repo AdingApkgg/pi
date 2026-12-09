@@ -1,4 +1,4 @@
-import { CornerDownRight, GitBranch } from "lucide-react";
+import { ArrowBendDownRight as CornerDownRight, GitBranch } from "@phosphor-icons/react";
 import { useMemo, useState } from "react";
 import { pathIdsTo, treeNodeLabel, treeStats } from "@/components/branch/branch-utils";
 import { Badge } from "@/components/ui/badge";

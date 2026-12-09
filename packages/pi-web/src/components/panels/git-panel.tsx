@@ -1,10 +1,13 @@
-import { GitCommitHorizontal, RefreshCw } from "lucide-react";
+import {
+  GitCommit as GitCommitHorizontal,
+  ArrowsClockwise as RefreshCw,
+} from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { t, useLocale } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { GitFileStatus, GitStatusResponse } from "@/shared/types";
 

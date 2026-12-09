@@ -1,4 +1,11 @@
-import { Ban, Bot, Check, CircleAlert, Loader2, X } from "lucide-react";
+import {
+  Prohibit as Ban,
+  Robot as Bot,
+  Check,
+  WarningCircle as CircleAlert,
+  CircleNotch as Loader2,
+  X,
+} from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

@@ -1,78 +1,81 @@
-import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
-import { Tabs as TabsPrimitive } from "radix-ui";
-import type * as React from "react";
+import { Tabs as KumoTabs } from "@cloudflare/kumo";
+import { type ComponentPropsWithoutRef, type ReactElement, type ReactNode, useState } from "react";
 
-function Tabs({
-  className,
-  orientation = "horizontal",
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.Root>) {
-  return (
-    <TabsPrimitive.Root
-      data-slot="tabs"
-      data-orientation={orientation}
-      orientation={orientation}
-      className={cn("group/tabs flex gap-2 data-[orientation=horizontal]:flex-col", className)}
-      {...props}
-    />
+type KumoTabsProps = ComponentPropsWithoutRef<typeof KumoTabs>;
+export type TabsTab = NonNullable<KumoTabsProps["tabs"]>[number];
+
+type Element = ReactElement<Record<string, unknown>>;
+
+function findChild(children: unknown, type: unknown): Element | null {
+  for (const child of Array.isArray(children) ? children : [children]) {
+    if (child && typeof child === "object" && "type" in child && child.type === type)
+      return child as Element;
+  }
+  return null;
+}
+
+function elementsOf(children: ReactNode): Element[] {
+  return (Array.isArray(children) ? children : [children]).filter(
+    (child): child is Element => Boolean(child) && typeof child === "object" && "type" in child,
   );
 }
 
-const tabsListVariants = cva(
-  "group/tabs-list inline-flex w-fit items-center justify-center rounded-lg p-[3px] text-muted-foreground group-data-[orientation=horizontal]/tabs:h-9 group-data-[orientation=vertical]/tabs:h-fit group-data-[orientation=vertical]/tabs:flex-col data-[variant=line]:rounded-none",
-  {
-    variants: {
-      variant: {
-        default: "bg-muted",
-        line: "gap-1 bg-transparent",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
-  },
-);
+export interface TabsProps
+  extends Omit<KumoTabsProps, "tabs" | "value" | "onValueChange" | "defaultValue" | "children"> {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
+  children: ReactNode;
+}
 
-function TabsList({
-  className,
-  variant = "default",
-  ...props
-}: React.ComponentProps<typeof TabsPrimitive.List> & VariantProps<typeof tabsListVariants>) {
+/**
+ * Tab bar plus the content of the selected tab. Children keep the shadcn shape
+ * (`TabsList > TabsTrigger`, `TabsContent`); only the active content renders.
+ */
+export function Tabs({ value, defaultValue, onValueChange, children, ...props }: TabsProps) {
+  const [internal, setInternal] = useState(defaultValue);
+  const current = value ?? internal ?? "";
+  const list = findChild(children, TabsList);
+  const triggers = list
+    ? elementsOf(list.props.children as ReactNode).filter((el) => el.type === TabsTrigger)
+    : [];
+  const contents = elementsOf(children).filter((el) => el.type === TabsContent);
+  const tabs: TabsTab[] = triggers.map((el) => ({
+    value: el.props.value as string,
+    label: el.props.children as ReactNode,
+    className: el.props.className as string | undefined,
+  }));
+  const active = contents.find((el) => el.props.value === current);
+
   return (
-    <TabsPrimitive.List
-      data-slot="tabs-list"
-      data-variant={variant}
-      className={cn(tabsListVariants({ variant }), className)}
-      {...props}
-    />
+    <>
+      <KumoTabs
+        data-slot="tabs"
+        tabs={tabs}
+        value={current}
+        onValueChange={(next) => {
+          if (value === undefined) setInternal(next);
+          onValueChange?.(next);
+        }}
+        listClassName={(list?.props.className as string | undefined) ?? ""}
+        {...props}
+      />
+      {active ? active.props.children : null}
+    </>
   );
 }
 
-function TabsTrigger({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Trigger>) {
-  return (
-    <TabsPrimitive.Trigger
-      data-slot="tabs-trigger"
-      className={cn(
-        "relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all group-data-[orientation=vertical]/tabs:w-full group-data-[orientation=vertical]/tabs:justify-start hover:text-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50 group-data-[variant=default]/tabs-list:data-[state=active]:shadow-sm group-data-[variant=line]/tabs-list:data-[state=active]:shadow-none dark:text-muted-foreground dark:hover:text-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        "group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:border-transparent dark:group-data-[variant=line]/tabs-list:data-[state=active]:bg-transparent",
-        "data-[state=active]:bg-background data-[state=active]:text-foreground dark:data-[state=active]:border-input dark:data-[state=active]:bg-input/30 dark:data-[state=active]:text-foreground",
-        "after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-[orientation=horizontal]/tabs:after:inset-x-0 group-data-[orientation=horizontal]/tabs:after:bottom-[-5px] group-data-[orientation=horizontal]/tabs:after:h-0.5 group-data-[orientation=vertical]/tabs:after:inset-y-0 group-data-[orientation=vertical]/tabs:after:-right-1 group-data-[orientation=vertical]/tabs:after:w-0.5 group-data-[variant=line]/tabs-list:data-[state=active]:after:opacity-100",
-        className,
-      )}
-      {...props}
-    />
-  );
+/** List marker: class name is applied to the Kumo tab list. */
+export function TabsList(_props: ComponentPropsWithoutRef<"div"> & { children?: ReactNode }) {
+  return null;
 }
 
-function TabsContent({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Content>) {
-  return (
-    <TabsPrimitive.Content
-      data-slot="tabs-content"
-      className={cn("flex-1 outline-none", className)}
-      {...props}
-    />
-  );
+/** Trigger marker: value + children label. */
+export function TabsTrigger(_props: { value: string; className?: string; children?: ReactNode }) {
+  return null;
 }
 
-export { Tabs, TabsContent, TabsList, TabsTrigger, tabsListVariants };
+/** Content marker: rendered (children only) when its value is the active tab. */
+export function TabsContent(_props: { value: string; className?: string; children?: ReactNode }) {
+  return null;
+}

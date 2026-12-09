@@ -1,7 +1,13 @@
-import { ArrowDown, Bug, Download, PanelRight, Pencil, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  Bug,
+  DownloadSimple as Download,
+  SidebarSimple as PanelRight,
+  PencilSimple as Pencil,
+  Trash as Trash2,
+} from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 import { useLoaderData, useNavigate } from "react-router";
-import { toast } from "sonner";
 import { AppShell, type PanelTab, useGlobalShortcuts } from "@/components/app-shell";
 import { StatsPopover } from "@/components/branch/stats-popover";
 import { SubagentPanel, SubagentsStrip } from "@/components/branch/subagents-strip";
@@ -33,6 +39,7 @@ import { useBranchStore } from "@/lib/branch-store";
 import { getLocale, t, useLocale } from "@/lib/i18n";
 import { useLists } from "@/lib/lists-store";
 import { useSessionStore } from "@/lib/session-store";
+import { toast } from "@/lib/toast";
 import { useUnreadStore } from "@/lib/unread-store";
 import type { AgentMessage, ModelOption, SubagentInfo } from "@/shared/types";
 

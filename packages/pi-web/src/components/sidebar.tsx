@@ -1,26 +1,25 @@
 import {
   Archive,
-  ArchiveRestore,
-  ChevronDown,
+  UploadSimple as ArchiveRestore,
+  CaretDown as ChevronDown,
   Circle,
   FileText,
-  FolderGit2,
+  Folders as FolderGit2,
   GitFork,
-  Loader2,
-  PanelLeft,
-  Pencil,
-  Pin,
-  PinOff,
+  CircleNotch as Loader2,
+  Sidebar as PanelLeft,
+  PencilSimple as Pencil,
+  PushPin as Pin,
+  PushPinSlash as PinOff,
   Plus,
-  Search,
-  Settings,
-  Sparkles,
-  Trash2,
+  MagnifyingGlass as Search,
+  Gear as Settings,
+  Sparkle as Sparkles,
+  Trash as Trash2,
   X,
-} from "lucide-react";
+} from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router";
-import { toast } from "sonner";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { ThemePicker } from "@/components/platform/theme-picker";
 import { UnreadBadge } from "@/components/platform/unread-badge";
 import { Badge } from "@/components/ui/badge";
@@ -42,6 +41,7 @@ import { useTheme } from "@/hooks/use-theme";
 import { api } from "@/lib/api";
 import { type Locale, t, useLocale } from "@/lib/i18n";
 import { projectLabel, useLists } from "@/lib/lists-store";
+import { toast } from "@/lib/toast";
 import { isUnread } from "@/lib/unread-store";
 import { cn } from "@/lib/utils";
 import type { RunningSessions, SessionSummary } from "@/shared/types";
@@ -72,9 +72,15 @@ export function SidebarToggleButton() {
 
 export function Sidebar() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [locale] = useLocale();
   const { sessions, running, ui, refresh, refreshRunning, setUi } = useLists();
   const [query, setQuery] = useState("");
+
+  useEffect(() => {
+    // New sessions appear in the list as soon as the route changes.
+    void refresh();
+  }, [location.pathname, refresh]);
 
   useEffect(() => {
     void refresh();

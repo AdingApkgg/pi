@@ -1,7 +1,12 @@
-import { FolderGit2, Loader2, Lock, Plus, Trash2 } from "lucide-react";
+import {
+  Folders as FolderGit2,
+  CircleNotch as Loader2,
+  Lock,
+  Plus,
+  Trash as Trash2,
+} from "@phosphor-icons/react";
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { api } from "@/lib/api";
 import { branchApi } from "@/lib/api-branch";
 import { t, useLocale } from "@/lib/i18n";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { WorktreeInfo, WorktreeListResponse } from "@/shared/types-branch";
 

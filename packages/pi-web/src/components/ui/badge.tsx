@@ -1,45 +1,93 @@
-import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
-import { Slot } from "radix-ui";
-import type * as React from "react";
+import type { ComponentPropsWithoutRef } from "react";
+import { cn } from "@/lib/utils";
 
-const badgeVariants = cva(
-  "inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-full border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-[color,box-shadow] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3",
-  {
-    variants: {
-      variant: {
-        default: "bg-primary text-primary-foreground [a&]:hover:bg-primary/90",
-        secondary: "bg-secondary text-secondary-foreground [a&]:hover:bg-secondary/90",
-        destructive:
-          "bg-destructive text-white focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40 [a&]:hover:bg-destructive/90",
-        outline:
-          "border-border text-foreground [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
-        ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 [a&]:hover:underline",
-      },
-    },
-    defaultVariants: {
-      variant: "default",
-    },
-  },
-);
+export type BadgeVariant =
+  | "default"
+  | "secondary"
+  | "destructive"
+  | "outline"
+  | "success"
+  | "warning"
+  | "info"
+  | "ghost";
 
-function Badge({
-  className,
-  variant = "default",
-  asChild = false,
-  ...props
-}: React.ComponentProps<"span"> & VariantProps<typeof badgeVariants> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot.Root : "span";
+type KumoVariant =
+  | "primary"
+  | "secondary"
+  | "error"
+  | "warning"
+  | "success"
+  | "destructive"
+  | "info"
+  | "beta"
+  | "outline"
+  | "red"
+  | "green"
+  | "neutral"
+  | "orange"
+  | "purple"
+  | "teal"
+  | "teal-subtle"
+  | "blue";
 
+const VARIANTS: Record<BadgeVariant, KumoVariant> = {
+  default: "primary",
+  secondary: "secondary",
+  destructive: "destructive",
+  outline: "outline",
+  success: "success",
+  warning: "warning",
+  info: "info",
+  ghost: "secondary",
+};
+
+/** Same classes as `@cloudflare/kumo` `Badge` (kept local so native attributes like `title` pass through). */
+const KUMO_BADGE_BASE_STYLES =
+  "inline-flex w-fit flex-none shrink-0 items-center justify-self-start gap-1 rounded-full px-2 py-0.5 text-xs/4 font-medium whitespace-nowrap [a:hover_&]:ring [a:hover_&]:ring-current";
+
+const KUMO_BADGE_CLASSES: Record<KumoVariant, string> = {
+  primary: "bg-kumo-badge-inverted text-kumo-badge-inverted",
+  secondary: "bg-kumo-badge-secondary text-kumo-badge-neutral-subtle",
+  error: "bg-kumo-danger-tint text-kumo-danger",
+  warning: "bg-kumo-warning-tint text-kumo-warning",
+  success: "bg-kumo-success-tint text-kumo-success",
+  destructive: "bg-kumo-badge-red text-white",
+  info: "bg-kumo-info-tint text-kumo-info",
+  beta: "border border-dashed border-kumo-brand bg-transparent text-kumo-link",
+  outline: "border border-kumo-fill bg-kumo-base text-kumo-default",
+  red: "bg-kumo-badge-red text-white",
+  green: "bg-kumo-badge-green text-white",
+  neutral: "bg-kumo-badge-neutral text-white",
+  orange: "bg-kumo-badge-orange text-white",
+  purple: "bg-kumo-badge-purple text-white",
+  teal: "bg-kumo-badge-teal text-white",
+  "teal-subtle": "bg-kumo-badge-teal text-kumo-badge-teal-subtle",
+  blue: "bg-kumo-badge-blue text-white",
+};
+
+export interface BadgeProps extends ComponentPropsWithoutRef<"span"> {
+  variant?: BadgeVariant;
+}
+
+/** Badge with the Kumo badge look (`default` is Kumo's `primary`). */
+export function Badge({ variant = "default", className, ...props }: BadgeProps) {
   return (
-    <Comp
+    <span
       data-slot="badge"
       data-variant={variant}
-      className={cn(badgeVariants({ variant }), className)}
+      className={cn(KUMO_BADGE_BASE_STYLES, KUMO_BADGE_CLASSES[VARIANTS[variant]], className)}
       {...props}
     />
   );
 }
 
-export { Badge, badgeVariants };
+/** Class names for a badge, for custom elements that cannot render the component. */
+export function badgeVariants({
+  variant = "default",
+  className,
+}: {
+  variant?: BadgeVariant;
+  className?: string;
+} = {}): string {
+  return cn(KUMO_BADGE_BASE_STYLES, KUMO_BADGE_CLASSES[VARIANTS[variant]], className);
+}

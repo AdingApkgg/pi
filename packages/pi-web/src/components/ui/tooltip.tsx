@@ -1,52 +1,58 @@
-"use client";
+import { Tooltip as KumoTooltip, TooltipProvider as KumoTooltipProvider } from "@cloudflare/kumo";
+import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from "react";
 
-import { cn } from "cn";
-import { Tooltip as TooltipPrimitive } from "radix-ui";
-import type * as React from "react";
+type Element = ReactElement<Record<string, unknown>>;
 
-function TooltipProvider({
-  delayDuration = 0,
+function findChild(children: unknown, type: unknown): Element | null {
+  for (const child of Array.isArray(children) ? children : [children]) {
+    if (child && typeof child === "object" && "type" in child && child.type === type)
+      return child as Element;
+  }
+  return null;
+}
+
+export function TooltipProvider({
+  delayDuration,
   ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Provider>) {
+}: ComponentPropsWithoutRef<typeof KumoTooltipProvider> & { delayDuration?: number }) {
+  return <KumoTooltipProvider delay={delayDuration ?? props.delay} {...props} />;
+}
+
+export interface TooltipProps
+  extends Omit<ComponentPropsWithoutRef<typeof KumoTooltip>, "content" | "children"> {
+  delayDuration?: number;
+  children: ReactNode;
+}
+
+/** Tooltip with the shadcn shape (`TooltipTrigger` + `TooltipContent`). */
+export function Tooltip({ children, delayDuration, ...props }: TooltipProps) {
+  const trigger = findChild(children, TooltipTrigger);
+  const content = findChild(children, TooltipContent);
   return (
-    <TooltipPrimitive.Provider
-      data-slot="tooltip-provider"
-      delayDuration={delayDuration}
+    <KumoTooltip
+      content={content ? (content.props.children as ReactNode) : null}
+      side={(content?.props.side as TooltipProps["side"] | undefined) ?? "top"}
+      align={(content?.props.align as TooltipProps["align"] | undefined) ?? "center"}
+      className={(content?.props.className as string | undefined) ?? ""}
+      delay={delayDuration}
       {...props}
-    />
+    >
+      {trigger ? (trigger.props.children as ReactNode) : children}
+    </KumoTooltip>
   );
 }
 
-function Tooltip({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Root>) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />;
+/** Trigger marker: its children become the tooltip trigger. */
+export function TooltipTrigger(_props: { asChild?: boolean; children?: ReactNode }) {
+  return null;
 }
 
-function TooltipTrigger({ ...props }: React.ComponentProps<typeof TooltipPrimitive.Trigger>) {
-  return <TooltipPrimitive.Trigger data-slot="tooltip-trigger" {...props} />;
+/** Content marker: children + side/align/class name are read. */
+export function TooltipContent(_props: {
+  side?: "top" | "bottom" | "left" | "right";
+  align?: "start" | "center" | "end";
+  className?: string;
+  children?: ReactNode;
+}) {
+  return null;
 }
-
-function TooltipContent({
-  className,
-  sideOffset = 0,
-  children,
-  ...props
-}: React.ComponentProps<typeof TooltipPrimitive.Content>) {
-  return (
-    <TooltipPrimitive.Portal>
-      <TooltipPrimitive.Content
-        data-slot="tooltip-content"
-        sideOffset={sideOffset}
-        className={cn(
-          "z-50 w-fit origin-(--radix-tooltip-content-transform-origin) animate-in rounded-md bg-foreground px-3 py-1.5 text-xs text-balance text-background fade-in-0 zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
-          className,
-        )}
-        {...props}
-      >
-        {children}
-        <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-foreground fill-foreground" />
-      </TooltipPrimitive.Content>
-    </TooltipPrimitive.Portal>
-  );
-}
-
-export { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger };
